@@ -2,29 +2,28 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>D-Tool · Diamond Tool</title>
+<meta name="description" content="See a realistic diamond, change its shape, carat, colour and clarity, and try the ring on your own hand with your phone camera.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: elegant, calm, a jeweller's counter — few hues, lots of air.
-   IDEA: the jeweller's black velvet tray under a spotlight, with a grading card beside it.
-   PICTURE: one large live 3D diamond on velvet, turning under the light.
-   COLOUR and TYPE: velvet black stage, white or ink page, ice-blue accent; Cormorant titles, Manrope body.
-   LAYOUT: stage left (big), grading card right; stacks stage-first below 900px. */
+/* A jeweller's counter: black velvet under a spotlight, a calm grading card beside it.
+   The diamond is ray traced with real diamond optics (refractive index 2.42, dispersion 0.044),
+   so it sparkles, flashes colour and darkens with poor proportions the way a real stone does. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0c0f);--ink:light-dark(#15161a,#eef0f4);--mute:light-dark(#5d616b,#a3a8b4);--line:light-dark(#e3e5ea,#23262e);--card:light-dark(#f6f7f9,#13151a);--acc:light-dark(#1d6fd1,#8cc8ff);--accbg:light-dark(#e6f0fc,#16283d)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
 header{padding:22px max(4vw,16px) 10px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
 h1{font:600 clamp(32px,4vw,46px)/1.05 "Cormorant Garamond",Georgia,serif;margin:0}
 header p{margin:0;color:var(--mute)}
 main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;padding:8px max(4vw,16px) 40px;max-width:1400px;margin:0 auto}
-.stage{position:sticky;top:16px;align-self:start;height:min(calc(100svh - 110px),820px);border-radius:22px;overflow:hidden;min-height:520px;background:radial-gradient(120% 90% at 50% 38%,#2a2d38 0%,#121319 48%,#060608 100%);color:#eef0f4;touch-action:none}
+.stage{position:sticky;top:16px;align-self:start;height:min(calc(100svh - 110px),820px);min-height:520px;border-radius:22px;overflow:hidden;background:radial-gradient(120% 90% at 50% 38%,#2a2d38 0%,#121319 48%,#060608 100%);color:#eef0f4;touch-action:none}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
 .stage canvas:active{cursor:grabbing}
 .arrow{position:absolute;top:50%;transform:translateY(-50%);width:56px;height:56px;border-radius:50%;border:1px solid #ffffff33;background:#ffffff14;color:#fff;font-size:26px;cursor:pointer;display:grid;place-items:center;backdrop-filter:blur(6px);z-index:2}
-.arrow:hover{background:#ffffff2a}.arrow:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.arrow:hover{background:#ffffff2a}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .arrow.l{left:14px}.arrow.r{right:14px}
 .shapebar{position:absolute;left:0;right:0;bottom:18px;text-align:center;z-index:2;pointer-events:none}
 .shapebar b{font:600 30px/1.1 "Cormorant Garamond",Georgia,serif;display:block}
@@ -36,10 +35,13 @@ main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;p
 .tools .grp{display:flex;gap:6px}
 .pill{border:1px solid #ffffff33;background:#ffffff12;color:#fff;border-radius:999px;padding:8px 14px;font:500 13px Manrope,sans-serif;cursor:pointer;min-height:36px}
 .pill.on{background:#fff;color:#111}
+.tryon{position:absolute;right:16px;bottom:16px;z-index:3;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:12px 18px;background:#fff;color:#111;font:700 15px Manrope,sans-serif;cursor:pointer;box-shadow:0 6px 24px #0006;min-height:48px;white-space:nowrap}
+.tryon svg{width:20px;height:20px}
 .panel{display:flex;flex-direction:column;gap:14px}
 .box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
 .box h2{font:600 15px/1.2 Manrope,sans-serif;margin:0 0 10px;display:flex;justify-content:space-between;gap:8px}
 .box h2 em{font-style:normal;color:var(--acc)}
+.box h3{font:600 13px/1.2 Manrope,sans-serif;margin:12px 0 8px;color:var(--mute)}
 .desc{margin:10px 0 0;font-size:14px;color:var(--mute);min-height:2.6em}
 .row{display:flex;flex-wrap:wrap;gap:6px}
 .chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px 11px;font:500 14px Manrope,sans-serif;cursor:pointer;min-height:40px;min-width:44px;white-space:nowrap}
@@ -52,17 +54,38 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 .sum small{display:block;opacity:.75;font-size:13px;margin-bottom:12px}
 .sum button{background:var(--bg);color:var(--ink);border:0;border-radius:10px;padding:10px 16px;font:700 14px Manrope,sans-serif;cursor:pointer;min-height:44px}
 .note{font-size:13px;color:var(--mute);margin:0}
+.loading{position:absolute;inset:0;display:grid;place-items:center;z-index:1;color:#c6cad4;font-size:14px;pointer-events:none}
+
+/* ---- try-on (camera) ---- */
+#ar{position:fixed;inset:0;z-index:50;background:#000;display:none;touch-action:none}
+#ar.open{display:block}
+#ar video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#ar video.mirror{transform:scaleX(-1)}
+#ar canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:default}
+#ar .bar{position:absolute;left:0;right:0;top:0;padding:max(14px,env(safe-area-inset-top)) 14px 14px;display:flex;justify-content:space-between;gap:8px;z-index:2;background:linear-gradient(#0009,#0000)}
+#ar .bottom{position:absolute;left:0;right:0;bottom:0;padding:14px 14px max(18px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;flex-wrap:wrap;z-index:2;background:linear-gradient(#0000,#0009)}
+#ar .hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86vw,360px);text-align:center;color:#fff;font-size:16px;line-height:1.45;background:#000a;border-radius:16px;padding:16px 18px;z-index:2;backdrop-filter:blur(6px)}
+#ar .hint[hidden]{display:none}
+#ar .spec{color:#fff;font-size:13px;align-self:center;opacity:.9}
+.flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:60;transition:opacity .25s}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.stage{position:relative;top:0;height:62svh;min-height:420px}}
-@media(max-width:600px){.stage{height:58svh;min-height:400px;border-radius:16px}.arrow{width:46px;height:46px}.shapebar b{font-size:24px}.tools span{display:none}}
+@media(max-width:600px){.stage{height:58svh;min-height:400px;border-radius:16px}.arrow{width:46px;height:46px}.shapebar{bottom:84px}.shapebar b{font-size:24px}.tools span{display:none}.tryon{left:50%;right:auto;transform:translateX(-50%)}}
 </style>
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+ "three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.6/build/index.module.js"
+}}
+</script>
 </head>
 <body>
 <header>
   <h1>D-Tool</h1>
-  <p>Build your diamond — shape, colour, clarity and what's inside.</p>
+  <p>See your diamond for real — then try it on your own hand.</p>
 </header>
 <main>
   <section class="stage" id="stage" aria-label="3D diamond viewer">
+    <div class="loading" id="loading">Polishing the diamond…</div>
     <canvas id="cv"></canvas>
     <div class="tools">
       <div class="grp">
@@ -75,6 +98,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
     <button class="arrow l" id="prev" aria-label="Previous shape">‹</button>
     <button class="arrow r" id="next" aria-label="Next shape">›</button>
     <div class="shapebar"><b id="shapeName">Round brilliant</b><div class="dots" id="dots"></div></div>
+    <button class="tryon" id="tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>Try it on your hand</button>
   </section>
 
   <aside class="panel">
@@ -87,6 +111,8 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
       <h2>Colour <em id="colVal">G</em></h2>
       <div class="row" id="colors"></div>
       <div class="scale"><span>Colourless</span><span>Near colourless</span><span>Faint</span></div>
+      <h3>Fancy colours</h3>
+      <div class="row" id="fancy"></div>
       <p class="desc" id="colDesc"></p>
     </div>
     <div class="box">
@@ -109,213 +135,312 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
       <small id="sumSize"></small>
       <button id="copy">Copy my diamond</button>
     </div>
-    <p class="note">Inclusions are drawn larger than life so you can see the difference between grades. Sizes are typical for well-cut stones.</p>
+    <p class="note">The diamond is ray traced with real diamond optics, so its sparkle and colour behave like a real stone. Inclusions are drawn larger than life so you can see the difference between grades. Natural and lab-grown diamonds look identical; only a lab report can tell them apart.</p>
   </aside>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>
-{
+<div id="ar" role="dialog" aria-label="Try the ring on your hand">
+  <video id="vid" playsinline muted></video>
+  <div class="bar">
+    <button class="pill" id="arClose">✕ Close</button>
+    <span class="spec" id="arSpec"></span>
+    <button class="pill" id="arFlip">Switch camera</button>
+  </div>
+  <div class="hint" id="arHint">Starting the camera…</div>
+  <div class="bottom">
+    <button class="pill" id="arPrev">‹ Shape</button>
+    <button class="pill" id="arShot">Take photo</button>
+    <button class="pill" id="arNext">Shape ›</button>
+  </div>
+</div>
+<div class="flash" id="flash"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import {MeshBVH, MeshBVHUniformStruct, shaderStructs, shaderIntersectFunction} from 'three-mesh-bvh';
+
+/* ================= data ================= */
 const SHAPES=[
- {id:'round',name:'Round brilliant',tbl:.57,ch:.30,pav:.86,mm:[6.5,6.5]},
- {id:'princess',name:'Princess',tbl:.70,ch:.22,pav:.95,mm:[5.5,5.5]},
- {id:'oval',name:'Oval',tbl:.58,ch:.28,pav:.84,mm:[7.7,5.7]},
- {id:'emerald',name:'Emerald',tbl:.66,ch:.22,pav:.70,mm:[7.0,5.0]},
- {id:'cushion',name:'Cushion',tbl:.60,ch:.30,pav:.90,mm:[6.0,5.5]},
- {id:'pear',name:'Pear',tbl:.56,ch:.28,pav:.84,mm:[8.5,5.5]},
- {id:'heart',name:'Heart',tbl:.56,ch:.28,pav:.84,mm:[6.8,6.8]},
- {id:'marquise',name:'Marquise',tbl:.52,ch:.28,pav:.80,mm:[10,5]}];
-const COLORS=[['D','#ffffff','Exceptional white. The rarest grade — completely colourless, even to an expert.'],['E','#fffefb','Exceptional white. Only a gemologist could tell it apart from D.'],['F','#fffdf6','Rare white. Still colourless to the eye — a top-tier choice.'],['G','#fffbee','Near colourless. Looks white in any setting; a favourite for value.'],['H','#fff8e2','Near colourless. A hint of warmth only seen side-by-side with a D.'],['I','#fff4d4','Near colourless. Slight warmth — lovely in yellow or rose gold.'],['J','#fff0c4','Near colourless. Faint warmth that can show in larger stones.'],['K','#ffeab0','Faint yellow. Visible warmth; can look charming and vintage.'],['L','#ffe39c','Faint yellow. Clearly warm; best paired with yellow gold.'],['M','#ffdc88','Faint yellow. Noticeably warm tone at a much lower price.']];
+ {id:'round',name:'Round brilliant',mm:[6.5,6.5]},
+ {id:'princess',name:'Princess',mm:[5.5,5.5]},
+ {id:'oval',name:'Oval',mm:[7.7,5.7]},
+ {id:'emerald',name:'Emerald',mm:[7.0,5.0]},
+ {id:'cushion',name:'Cushion',mm:[6.0,5.5]},
+ {id:'pear',name:'Pear',mm:[8.5,5.5]},
+ {id:'heart',name:'Heart',mm:[6.8,6.8]},
+ {id:'marquise',name:'Marquise',mm:[10,5]}];
+// absorption per millimetre of light path (red, green, blue). Longer paths = deeper colour, as in a real stone.
+const warm=g=>{const k=.075*Math.pow(g/9,1.4);return[k*.06,k*.32,k]};
+const COLORS=[
+ ['D','#ffffff','Exceptional white. The rarest grade — completely colourless, even to an expert.',warm(0)],
+ ['E','#fffefb','Exceptional white. Only a gemologist could tell it apart from D.',warm(1)],
+ ['F','#fffdf6','Rare white. Still colourless to the eye — a top-tier choice.',warm(2)],
+ ['G','#fffbee','Near colourless. Looks white in any setting; a favourite for value.',warm(3)],
+ ['H','#fff8e2','Near colourless. A hint of warmth only seen side-by-side with a D.',warm(4)],
+ ['I','#fff4d4','Near colourless. Slight warmth — lovely in yellow or rose gold.',warm(5)],
+ ['J','#fff0c4','Near colourless. Faint warmth that can show in larger stones.',warm(6)],
+ ['K','#ffeab0','Faint yellow. Visible warmth; can look charming and vintage.',warm(7)],
+ ['L','#ffe39c','Faint yellow. Clearly warm; best paired with yellow gold.',warm(8)],
+ ['M','#ffdc88','Faint yellow. Noticeably warm tone at a much lower price.',warm(9)],
+ ['Fancy yellow','#ffd23a','Fancy yellow ("canary"). Coloured by nitrogen; the most common fancy colour.',[.006,.05,.42]],
+ ['Fancy pink','#f6a3c0','Fancy pink. Among the rarest natural colours, caused by a twist in the crystal lattice.',[.01,.5,.17]],
+ ['Fancy blue','#8fb8ff','Fancy blue. Coloured by traces of boron; extremely rare in nature.',[.6,.2,.01]],
+ ['Fancy green','#8fe0a8','Fancy green. Natural radiation over millions of years gives this colour.',[.45,.03,.42]],
+ ['Champagne','#e2c39b','Champagne / brown. Warm and earthy — popular and well priced.',[.09,.22,.4]]];
 const CLAR=[['FL',0,'Flawless — nothing inside or on the surface, even at 10× magnification.'],['IF',0,'Internally flawless — nothing inside; only tiny surface marks under 10×.'],['VVS1',1,'Very very slightly included — extremely hard to find even under 10×.'],['VVS2',2,'Very very slightly included — very hard to see under 10×.'],['VS1',3,'Very slightly included — minor inclusions, invisible to the naked eye.'],['VS2',5,'Very slightly included — usually eye-clean; the sweet spot for value.'],['SI1',8,'Slightly included — noticeable under 10×, often still eye-clean.'],['SI2',12,'Slightly included — may be visible to the eye from below or in larger stones.'],['I1',20,'Included — inclusions can be seen and may affect sparkle.']];
 const INCS=[['Pinpoint','Tiny dots of mineral — the most common and least noticeable.'],['Crystal','A small mineral crystal trapped as the diamond formed.'],['Feather','A tiny internal crack that can look white and wispy.'],['Cloud','A cluster of pinpoints that can soften the sparkle if large.'],['Needle','A thin, long crystal that looks like a fine line.']];
 const WEAR=['Loose','Ring','Pendant','Earrings'];
-const METALS=[['Platinum','#e6e7ea'],['Yellow gold','#d9b04a'],['Rose gold','#e3a58a']];
+const METALS=[['Platinum','#e5e4e2'],['Yellow gold','#e6be5a'],['Rose gold','#e8a98c']];
 
-let st={shape:0,ct:1,col:3,cla:4,inc:1,wear:0,metal:0};
-try{Object.assign(st,JSON.parse(localStorage.getItem('dtool.v2')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('dtool.v2',JSON.stringify(st))}catch(e){}};
+let st={shape:0,ct:1,col:3,cla:4,inc:1,wear:1,metal:0};
+try{Object.assign(st,JSON.parse(localStorage.getItem('dtool.v3')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('dtool.v3',JSON.stringify(st))}catch(e){}};
 const $=id=>document.getElementById(id);
 
-/* ---------- shape outlines ---------- */
+/* ================= shape outlines ================= */
 function outline(id,n){
  const P=[];
  for(let i=0;i<n;i++){
   const t=i/n*Math.PI*2,c=Math.cos(t),s=Math.sin(t),ac=Math.abs(c),as=Math.abs(s);
   let x,z,r;
-  if(id==='round'){r=1}
-  else if(id==='oval'){r=1/Math.sqrt(c*c+(s/.74)**2)}
-  else if(id==='cushion'){r=1/Math.pow(ac**4+(as/.92)**4,.25)}
-  else if(id==='princess'){r=Math.min(1/Math.max(ac,1e-6),1/Math.max(as,1e-6))}
-  else if(id==='emerald'){r=Math.min(1/Math.max(ac,1e-6),.7/Math.max(as,1e-6),1.5/(ac+as/.7))}
+  if(id==='round')r=1;
+  else if(id==='oval')r=1/Math.sqrt(c*c+(s/.74)**2);
+  else if(id==='cushion')r=1/Math.pow(ac**4+(as/.92)**4,.25);
+  else if(id==='princess')r=Math.min(1/Math.max(ac,1e-6),1/Math.max(as,1e-6));
+  else if(id==='emerald')r=Math.min(1/Math.max(ac,1e-6),.71/Math.max(as,1e-6),1.5/(ac+as/.71));
   if(r!==undefined){x=r*c;z=r*s}
   else if(id==='marquise'){x=c;z=.5*s*as}
-  else if(id==='pear'){if(c<=0){x=-.38+.62*c;z=.62*s}else{x=-.38+1.38*c;z=.62*s*((1-c)+c*as)}} // round end left, point right
+  else if(id==='pear'){if(c<=0){x=-.38+.62*c;z=.62*s}else{x=-.38+1.38*c;z=.62*s*((1-c)+c*as)}}
   else if(id==='heart'){x=16*s**3/17;z=-(13*c-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)+2.5)/15.5}
   P.push([x,z]);
  }
  return P;
 }
+// distance from the centre to the outline in direction th
+function polar(id){
+ if(id==='round')return()=>1;
+ const P=outline(id,720);
+ return th=>{const dx=Math.cos(th),dz=Math.sin(th);let best=0;
+  for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],ex=b[0]-a[0],ez=b[1]-a[1],den=dx*ez-dz*ex;if(Math.abs(den)<1e-12)continue;
+   const t=(a[0]*ez-a[1]*ex)/den,u=(a[0]*dz-a[1]*dx)/den;if(u>=-1e-6&&u<=1+1e-6&&t>best)best=t}
+  return best};
+}
 
-/* ---------- diamond geometry ---------- */
-function buildGeo(sh){
- const n=sh.id==='princess'||sh.id==='emerald'?32:40;
- const O=outline(sh.id,n),M=O.map((p,i)=>{const q=O[(i+1)%n];return[(p[0]+q[0])/2,(p[1]+q[1])/2]});
- const V=(p,s,y)=>new THREE.Vector3(p[0]*s,y,p[1]*s);
- const gt=.03,{tbl,ch,pav}=sh;
- const R0=O.map(p=>V(p,tbl,ch)),R1=M.map(p=>V(p,(tbl+1)/2+.04,ch*.5)),R2=O.map(p=>V(p,1,0)),R3=O.map(p=>V(p,1,-gt)),R4=M.map(p=>V(p,.55,-gt-(pav-gt)*.5));
- const top=new THREE.Vector3(0,ch,0),cul=new THREE.Vector3(0,-pav,0);
- const groups=[],nx=i=>(i+1)%n;
- groups.push(O.map((_,i)=>[top,R0[i],R0[nx(i)]]));
- let g=[];O.forEach((_,i)=>{g.push([R0[i],R0[nx(i)],R1[i]],[R0[nx(i)],R1[nx(i)],R1[i]])});groups.push(g);
- g=[];O.forEach((_,i)=>{g.push([R1[i],R1[nx(i)],R2[nx(i)]],[R1[i],R2[nx(i)],R2[i]])});groups.push(g);
- g=[];O.forEach((_,i)=>{g.push([R2[i],R2[nx(i)],R3[i]],[R2[nx(i)],R3[nx(i)],R3[i]])});groups.push(g);
- g=[];O.forEach((_,i)=>{g.push([R3[i],R3[nx(i)],R4[i]],[R3[nx(i)],R4[nx(i)],R4[i]])});groups.push(g);
- groups.push(O.map((_,i)=>[cul,R4[nx(i)],R4[i]]));
- const pos=[],nor=[],C=new THREE.Vector3(0,-.15,0),a=new THREE.Vector3(),b=new THREE.Vector3(),nn=new THREE.Vector3(),cen=new THREE.Vector3();
- for(const grp of groups){
-  let score=0;
-  for(const t of grp){a.subVectors(t[1],t[0]);b.subVectors(t[2],t[0]);nn.crossVectors(a,b);cen.copy(t[0]).add(t[1]).add(t[2]).divideScalar(3).sub(C);score+=nn.dot(cen)}
-  for(const t of grp){
-   const T=score<0?[t[0],t[2],t[1]]:t;
-   a.subVectors(T[1],T[0]);b.subVectors(T[2],T[0]);nn.crossVectors(a,b).normalize();
-   for(const v of T){pos.push(v.x,v.y,v.z);nor.push(nn.x,nn.y,nn.z)}
-  }
+/* ================= brilliant-cut geometry (57 facets, ideal proportions) =================
+   table 56%, crown angle 34.5°, pavilion angle 40.75°, star 50%, lower halves 77%, thin girdle.
+   Fancy shapes use the same facet plan stretched to their outline. */
+const P_={tbl:.56,crown:34.5,pav:40.75,star:.5,lower:.77,gt:.025};
+function buildBrilliant(id){
+ const R=polar(id),SUB=8,tc=Math.tan(P_.crown*Math.PI/180),tp=Math.tan(P_.pav*Math.PI/180);
+ const A=i=>i*Math.PI/4;
+ // the pavilion keeps its 40.75° angle all the way round (deeper where the outline reaches further),
+ // as a cutter would; otherwise light leaks out of the back and the middle of fancy shapes goes dark
+ let Rm=0;for(let i=0;i<8;i++)Rm+=R(A(i+.5))/8;
+ const hc=(1-P_.tbl)*tc,gt=P_.gt,cul=-gt-tp*Rm;
+ const pt=(th,f,y)=>{const r=R(th)*f;return new THREE.Vector3(Math.cos(th)*r,y,Math.sin(th)*r)};
+ const T=[],S=[],L=[];for(let i=0;i<8;i++){T.push(pt(A(i),P_.tbl,hc));const fs=P_.tbl+P_.star*(1-P_.tbl);S.push(pt(A(i+.5),fs,(1-fs)*tc));const fl=1-P_.lower;L.push(pt(A(i+.5),fl,-gt-(1-fl)*tp*R(A(i+.5))))}
+ const Gt=[],Gb=[];for(let k=0;k<8*SUB;k++){const th=k/(8*SUB)*Math.PI*2;Gt.push(pt(th,1,0));Gb.push(pt(th,1,-gt))}
+ const N=8*SUB,g=k=>(k+N)%N,top=new THREE.Vector3(0,hc,0),bot=new THREE.Vector3(0,cul,0);
+ const tris=[];const tri=(a,b,c)=>tris.push([a,b,c]);
+ for(let i=0;i<8;i++){const j=(i+1)%8,p=(i+7)%8;
+  tri(top,T[i],T[j]);                       // table (fan)
+  tri(T[i],T[j],S[i]);                      // star
+  tri(T[i],S[p],Gt[g(i*SUB)]);tri(T[i],Gt[g(i*SUB)],S[i]); // bezel (kite)
+  for(let k=0;k<SUB;k++)tri(S[i],Gt[g(i*SUB+k)],Gt[g(i*SUB+k+1)]); // upper girdle halves
+  for(let k=0;k<SUB;k++)tri(L[i],Gb[g(i*SUB+k)],Gb[g(i*SUB+k+1)]); // lower girdle halves
+  tri(Gb[g(i*SUB)],L[i],bot);tri(Gb[g(i*SUB)],bot,L[p]);          // pavilion main (kite)
+ }
+ for(let k=0;k<N;k++){tri(Gt[k],Gt[g(k+1)],Gb[k]);tri(Gt[g(k+1)],Gb[g(k+1)],Gb[k])} // girdle
+ const C=new THREE.Vector3(0,(hc+cul)/2,0),pos=[],nor=[],e1=new THREE.Vector3(),e2=new THREE.Vector3(),n=new THREE.Vector3(),m=new THREE.Vector3();
+ for(let [a,b,c] of tris){
+  e1.subVectors(b,a);e2.subVectors(c,a);n.crossVectors(e1,e2);m.copy(a).add(b).add(c).divideScalar(3).sub(C);
+  if(n.dot(m)<0){[b,c]=[c,b];n.negate()}
+  n.normalize();for(const v of [a,b,c]){pos.push(v.x,v.y,v.z);nor.push(n.x,n.y,n.z)}
  }
  const geo=new THREE.BufferGeometry();
  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
  geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
- return {geo,O,R0};
+ return {geo,R,hc,cul,gt,tp};
 }
 
-/* ---------- renderer & scene ---------- */
+/* ================= ray-traced diamond material ================= */
+const ENV_RT=new THREE.WebGLCubeRenderTarget(512,{type:THREE.HalfFloatType});
+const diamondUniforms={
+ envMap:{value:ENV_RT.texture},bvh:{value:new MeshBVHUniformStruct()},bounces:{value:6},
+ ior:{value:2.418},aberration:{value:.011},absorb:{value:new THREE.Vector3()},mmScale:{value:3.25},
+ uWorld:{value:new THREE.Matrix4()},uWorldInv:{value:new THREE.Matrix4()},envIntensity:{value:1}};
+const diamondMat=new THREE.ShaderMaterial({
+ uniforms:diamondUniforms,
+ vertexShader:`
+  varying vec3 vWorldPosition; varying vec3 vWorldNormal;
+  void main(){vec4 wp=modelMatrix*vec4(position,1.);vWorldPosition=wp.xyz;vWorldNormal=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*wp;}`,
+ fragmentShader:`
+  precision highp isampler2D; precision highp usampler2D;
+  ${shaderStructs}
+  ${shaderIntersectFunction}
+  #define MAX_BOUNCES 8
+  uniform samplerCube envMap; uniform BVH bvh; uniform int bounces; uniform float ior; uniform float aberration;
+  uniform vec3 absorb; uniform float mmScale; uniform mat4 uWorld; uniform mat4 uWorldInv; uniform float envIntensity;
+  varying vec3 vWorldPosition; varying vec3 vWorldNormal;
+  // follow light into the stone, bounce it off the facets inside, and return the direction it leaves in
+  vec3 trace(vec3 rd,vec3 n,float eta,out float dist){
+   vec3 dir=refract(rd,n,1./eta);
+   vec3 ro=(uWorldInv*vec4(vWorldPosition,1.)).xyz;
+   dir=normalize((uWorldInv*vec4(dir,0.)).xyz);
+   ro+=dir*.0005; dist=0.;
+   for(int i=0;i<MAX_BOUNCES;i++){
+    if(i>=bounces)break;
+    uvec4 fi=uvec4(0u); vec3 fn=vec3(0.,0.,1.); vec3 bc=vec3(0.); float side=1.; float d=0.;
+    bool hit=bvhIntersectFirstHit(bvh,ro,dir,fi,fn,bc,side,d);
+    if(!hit)break;
+    dist+=d; vec3 hp=ro+dir*d;
+    vec3 nn=normalize(fn); if(dot(nn,dir)>0.)nn=-nn;
+    vec3 t=refract(dir,nn,eta);
+    if(dot(t,t)>0.){dir=t;break;}          // light escapes
+    dir=reflect(dir,nn); ro=hp+dir*.0008;   // total internal reflection
+   }
+   return normalize((uWorld*vec4(dir,0.)).xyz);
+  }
+  void main(){
+   vec3 n=normalize(vWorldNormal);
+   vec3 rd=isOrthographic?normalize(-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])):normalize(vWorldPosition-cameraPosition);
+   if(dot(n,rd)>0.)n=-n;
+   float dR,dG,dB; vec3 col;
+   col.r=textureCube(envMap,trace(rd,n,ior*(1.-aberration),dR)).r*exp(-absorb.r*dR*mmScale);
+   col.g=textureCube(envMap,trace(rd,n,ior,dG)).g*exp(-absorb.g*dG*mmScale);
+   col.b=textureCube(envMap,trace(rd,n,ior*(1.+aberration),dB)).b*exp(-absorb.b*dB*mmScale);
+   float F0=.172, c=clamp(dot(-rd,n),0.,1.), fr=F0+(1.-F0)*pow(1.-c,5.);
+   vec3 refl=textureCube(envMap,reflect(rd,n)).rgb;
+   gl_FragColor=vec4(mix(col,refl,fr)*envIntensity,1.);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }`
+});
+
+/* ================= renderer, lighting ================= */
 const stage=$('stage'),cv=$('cv');
 const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-renderer.outputEncoding=THREE.sRGBEncoding;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.0;
-const scene=new THREE.Scene();
-const cam=new THREE.PerspectiveCamera(32,1,.1,100);
+let quality=Math.min(devicePixelRatio,2);renderer.setPixelRatio(quality);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
+
+// Jeweller's lighting: a dark room with large soft boxes overhead and tall strip lights around.
+// Diamonds need dark AND bright around them: the contrast between facets is what reads as sparkle.
+const envScene=new THREE.Scene();envScene.background=new THREE.Color(0x030304);
+const panel=(x,y,z,w,h,k)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);envScene.add(m)};
+// The viewer stands at +z. Like a real person's head, that side stays dark (no light behind the viewer),
+// which gives the face-up stone its natural dark-and-bright pattern instead of a white blob in the table.
+const behindViewer=(x,z,y=0)=>z/Math.hypot(x,y,z)>.95; // a head blocks only a narrow cone (~18°)
+// a dome of many small soft boxes with dark gaps between them (like a jeweller's light box)
+[[78,6,1.3,3.2],[58,12,1.2,3],[38,16,1.1,2.6],[18,20,1,2.2],[-4,20,.9,1.4],[-30,12,1,.7]].forEach(([el,count,size,k],ring)=>{
+ const e=el*Math.PI/180;
+ for(let i=0;i<count;i++){const a=(i+(ring%2)*.5)/count*Math.PI*2,x=Math.cos(e)*Math.cos(a)*7,y=Math.sin(e)*7,z=Math.cos(e)*Math.sin(a)*7;
+  if(behindViewer(x,z,y))continue;panel(x,y,z,size,size*(el<45?1.8:1),k*(i%3?1:1.35))}
+});
+panel(0,7,0,1.2,1.2,3.5);
+new THREE.CubeCamera(.1,50,ENV_RT).update(renderer,envScene);
+const pmrem=new THREE.PMREMGenerator(renderer);
+const envPM=pmrem.fromScene(envScene,.04).texture;
+
+const scene=new THREE.Scene();scene.environment=envPM;
+const cam=new THREE.PerspectiveCamera(30,1,.5,2000);
 let dist=7;
 
-/* Jeweller's lighting: a black room with thin bright strip lights and a few small coloured
-   spots. Facets then flip between deep black and bright white (contrast = sparkle), with
-   flashes of colour ("fire"). One big bright light would wash the stone out to a white blob. */
-const envScene=new THREE.Scene();envScene.background=new THREE.Color(0x060607);
-const envAdd=(x,y,z,w,h,c,k)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(k),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);envScene.add(m)};
-for(let i=0;i<14;i++){const a=i/14*Math.PI*2;envAdd(Math.cos(a)*6,(i%2?3.4:.2),Math.sin(a)*6,1.2,i%2?4.2:3.4,0xffffff,i%3?1.8:2.8)}
-for(let i=0;i<7;i++){const a=i/7*Math.PI*2+.3;envAdd(Math.cos(a)*3,7,Math.sin(a)*3,1.1,3.4,0xffffff,2.6)}
-envAdd(0,8,0,1.4,1.4,0xffffff,3.5);
-for(let i=0;i<9;i++){const a=i/9*Math.PI*2+.2;envAdd(Math.cos(a)*5.5,-3.2,Math.sin(a)*5.5,1.1,3.4,0xffffff,1.4)}
-for(let i=0;i<8;i++){const a=i/8*Math.PI*2+.5;envAdd(Math.cos(a)*3,-7,Math.sin(a)*3,1.1,3.4,0xffffff,1.6)}
-envAdd(0,-8,0,1.6,1.6,0xffffff,2);
-for(let i=0;i<14;i++){const a=(i+.5)/14*Math.PI*2;envAdd(Math.cos(a)*6.5,1.8,Math.sin(a)*6.5,.5,1.4,0xffffff,1.2)}
-[[0x6fb6ff,4,2.5,-3],[0xff7ac8,-4,3,3],[0xffd56a,-3,-2,-4],[0x7dffc0,3,-2.5,4],[0xb48cff,5,0,1],[0xff9a5a,-5,1,-1],[0x7ad7ff,0,-4,5]].forEach(([c,x,y,z])=>envAdd(x,y,z,.8,.8,c,6));
-// A sharp cube map (no blur): blurring would average the strips into flat grey.
-const cubeRT=new THREE.WebGLCubeRenderTarget(512,{encoding:THREE.sRGBEncoding});
-new THREE.CubeCamera(.1,50,cubeRT).update(renderer,envScene);
-scene.environment=cubeRT.texture;
-const key=new THREE.DirectionalLight(0xffffff,.6);key.position.set(3,6,5);scene.add(key);
-
 const root=new THREE.Group();scene.add(root);
-const pivot=new THREE.Group();root.add(pivot); // offset so the whole piece turns around its own centre
+const pivot=new THREE.Group();root.add(pivot);
 const gem=new THREE.Group();pivot.add(gem);
 const setting=new THREE.Group();pivot.add(setting);
-// inner faces act like mirrors (light bouncing inside the stone); outer faces are a thin glassy skin
-const backMat=new THREE.MeshStandardMaterial({metalness:1,roughness:0,side:THREE.BackSide,envMapIntensity:1.5});
-const frontMat=new THREE.MeshPhysicalMaterial({metalness:0,roughness:0,clearcoat:1,clearcoatRoughness:0,transparent:true,opacity:.16,envMapIntensity:1.4,depthWrite:false,side:THREE.FrontSide});
-const darkInc=new THREE.MeshBasicMaterial({color:0x1a1a1f});
-const whiteInc=new THREE.MeshBasicMaterial({color:0xf4f6ff,transparent:true,opacity:.85,side:THREE.DoubleSide});
-const metalMat=new THREE.MeshStandardMaterial({metalness:1,roughness:.18,envMapIntensity:1.6});
+const metalMat=new THREE.MeshStandardMaterial({metalness:1,roughness:.13,envMapIntensity:1.25});
+const darkInc=new THREE.MeshBasicMaterial({color:0x101014,transparent:true,opacity:.8,depthTest:false});
+const whiteInc=new THREE.MeshBasicMaterial({color:0xf2f4ff,transparent:true,opacity:.55,depthTest:false,side:THREE.DoubleSide});
 
-function starTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.15,'rgba(255,255,255,.8)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);x.fillStyle='#fff';x.fillRect(31,0,2,64);x.fillRect(0,31,64,2);return new THREE.CanvasTexture(c)}
-const sTex=starTex();let sparkles=[];
-
-let cur=null;
-function rnd(seed){return()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646}}
-function rod(a,b,r){const d=b.clone().sub(a),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),12),metalMat);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m}
-
+/* ================= build the stone ================= */
+let cur=null,stoneMesh=null;
+const rnd=seed=>()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646};
+function stoneMM(){const sh=SHAPES[st.shape],f=Math.cbrt(st.ct);return[sh.mm[0]*f,sh.mm[1]*f]}
+function gemScale(){return stoneMM()[0]/2} // mm per model unit (outlines span about -1..1 along their length)
 function rebuildGem(){
  while(gem.children.length)gem.remove(gem.children[0]);
- sparkles=[];
- const sh=SHAPES[st.shape];cur=buildGeo(sh);
- const back=new THREE.Mesh(cur.geo,backMat);back.renderOrder=0;
- const front=new THREE.Mesh(cur.geo,frontMat);front.renderOrder=3;
- gem.add(back,front);
- const R=rnd(7+st.shape*31+st.cla*7);
- const count=CLAR[st.cla][1],k=.8+st.cla*.12;
+ if(cur)cur.geo.dispose();
+ const sh=SHAPES[st.shape];cur=buildBrilliant(sh.id);
+ const bvh=new MeshBVH(cur.geo,{maxLeafTris:3});
+ diamondUniforms.bvh.value.updateFrom(bvh);
+ stoneMesh=new THREE.Mesh(cur.geo,diamondMat);
+ stoneMesh.onBeforeRender=()=>{diamondUniforms.uWorld.value.copy(stoneMesh.matrixWorld);diamondUniforms.uWorldInv.value.copy(stoneMesh.matrixWorld).invert()};
+ gem.add(stoneMesh);
+ const R=rnd(7+st.shape*31+st.cla*7),count=CLAR[st.cla][1],k=.8+st.cla*.12,type=INCS[st.inc][0];
  for(let i=0;i<count;i++){
-  const p=cur.O[Math.floor(R()*cur.O.length)],f=R()*.55;
-  const pos=new THREE.Vector3(p[0]*f,-.05-R()*.35,p[1]*f);
-  const type=INCS[st.inc][0];let m;
-  if(type==='Pinpoint'){m=new THREE.Mesh(new THREE.SphereGeometry(.018*k,8,6),darkInc)}
-  else if(type==='Crystal'){m=new THREE.Mesh(new THREE.OctahedronGeometry(.045*k),darkInc)}
-  else if(type==='Feather'){m=new THREE.Mesh(new THREE.PlaneGeometry(.16*k,.06*k),whiteInc)}
-  else if(type==='Needle'){m=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.22*k,5),whiteInc)}
-  else{m=new THREE.Group();for(let j=0;j<10;j++){const d=new THREE.Mesh(new THREE.SphereGeometry(.012*k,6,4),whiteInc);d.position.set((R()-.5)*.12*k,(R()-.5)*.06*k,(R()-.5)*.12*k);d.renderOrder=1;m.add(d)}}
-  m.position.copy(pos);m.rotation.set(R()*6,R()*6,R()*6);m.renderOrder=1;gem.add(m);
+  const th=R()*Math.PI*2,y=-.06-R()*.38,fmax=1-(-y-cur.gt)/cur.tp,f=R()*.62*fmax,r=cur.R(th)*f;
+  let m;
+  if(type==='Pinpoint')m=new THREE.Mesh(new THREE.SphereGeometry(.016*k,8,6),darkInc);
+  else if(type==='Crystal')m=new THREE.Mesh(new THREE.OctahedronGeometry(.04*k),darkInc);
+  else if(type==='Feather')m=new THREE.Mesh(new THREE.PlaneGeometry(.15*k,.055*k),whiteInc);
+  else if(type==='Needle')m=new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,.2*k,5),whiteInc);
+  else{m=new THREE.Group();for(let j=0;j<10;j++){const d=new THREE.Mesh(new THREE.SphereGeometry(.011*k,6,4),whiteInc);d.position.set((R()-.5)*.11*k,(R()-.5)*.05*k,(R()-.5)*.11*k);d.renderOrder=5;m.add(d)}}
+  m.position.set(Math.cos(th)*r,y,Math.sin(th)*r);m.rotation.set(R()*6,R()*6,R()*6);m.renderOrder=5;gem.add(m);
  }
- cur.R0.forEach((v,i)=>{if(i%3)return;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:sTex,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:0}));sp.position.copy(v).multiplyScalar(1.01);sp.scale.setScalar(.22);sp.renderOrder=4;sp.userData={ph:Math.random()*6.28,sp:1.5+Math.random()*2};gem.add(sp);sparkles.push(sp)});
  applyColor();rebuildSetting();
 }
-function applyColor(){const c=new THREE.Color(COLORS[st.col][1]);backMat.color.copy(c);frontMat.color.copy(c)}
+function applyColor(){const a=COLORS[st.col][3];diamondUniforms.absorb.value.set(a[0],a[1],a[2])}
 
-/* Frame the camera on whatever is shown (loose stone, ring, pendant, earring) so it is
-   always big, centred and never cropped. The pendant chain is left out on purpose. */
-let fitR=1.2;
-function fit(){
- root.rotation.set(0,0,0);root.scale.setScalar(1);pivot.position.set(0,0,0);root.updateMatrixWorld(true);
- const box=new THREE.Box3();
- pivot.traverse(o=>{if(o.isMesh&&!o.userData.noFit)box.expandByObject(o)});
- const sp=box.getBoundingSphere(new THREE.Sphere());
- pivot.position.copy(sp.center).negate();fitR=sp.radius;
-}
-function rebuildSetting(){buildSetting();fit()}
+/* ================= settings, all in real millimetres ================= */
+const FINGER_D=17.3; // ring size US 7 / UK N½ inner diameter
+let bandCenterY=0;
+function rod(a,b,r){const d=b.clone().sub(a),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),14),metalMat);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m}
 function buildSetting(){
  while(setting.children.length)setting.remove(setting.children[0]);
- const s=Math.cbrt(st.ct),sh=SHAPES[st.shape],w=WEAR[st.wear];
- gem.scale.setScalar(s);
+ const s=gemScale(),sh=SHAPES[st.shape],w=WEAR[st.wear],Rf=cur.R;
+ gem.scale.setScalar(s);diamondUniforms.mmScale.value=s;
  metalMat.color.set(METALS[st.metal][1]);
  $('metal').style.display=w==='Loose'?'none':'flex';
  if(w==='Loose')return;
- const O=cur.O,n=O.length,idx=[n/8,3*n/8,5*n/8,7*n/8].map(Math.round);
- if(sh.id==='pear'||sh.id==='marquise'||sh.id==='heart'){idx.splice(0,4,0,Math.round(n/4),Math.round(n/2),Math.round(3*n/4))}
- const baseY=-sh.pav*s*.75;
- idx.forEach(i=>{const p=O[i%n];
-  const tip=new THREE.Vector3(p[0]*s*.97,sh.ch*s*.45,p[1]*s*.97),mid=new THREE.Vector3(p[0]*s*1.03,-.02*s,p[1]*s*1.03),low=new THREE.Vector3(p[0]*s*.42,baseY,p[1]*s*.42);
-  setting.add(rod(mid,tip,.045),rod(low,mid,.05));
-  const ball=new THREE.Mesh(new THREE.SphereGeometry(.06,12,8),metalMat);ball.position.copy(tip);setting.add(ball)});
- const basket=new THREE.Mesh(new THREE.TorusGeometry(.45*s,.035,10,40),metalMat);basket.rotation.x=Math.PI/2;basket.position.y=baseY*.55;setting.add(basket);
+ const pointy=['pear','marquise','heart'].includes(sh.id),angs=pointy?[0,90,180,270]:[45,135,225,315];
+ const culY=cur.cul*s,baseY=culY-.7,pr=Math.max(.38,.13*s),gp=th=>{const r=Rf(th)*s;return new THREE.Vector3(Math.cos(th)*r,0,Math.sin(th)*r)};
+ angs.forEach(a=>{const th=a*Math.PI/180,g=gp(th);
+  const tip=g.clone().multiplyScalar(.94).setY(cur.hc*s*.28),mid=g.clone().multiplyScalar(1.03).setY(-cur.gt*s),low=g.clone().multiplyScalar(.36).setY(baseY);
+  setting.add(rod(mid,tip,pr),rod(low,mid,pr*1.1));
+  const ball=new THREE.Mesh(new THREE.SphereGeometry(pr*1.25,14,10),metalMat);ball.position.copy(tip);setting.add(ball)});
+ const basket=new THREE.Mesh(new THREE.TorusGeometry(Math.max(.9,s*.45),pr*.8,10,48),metalMat);basket.rotation.x=Math.PI/2;basket.position.y=culY*.55;setting.add(basket);
  if(w==='Ring'){
-  const Rb=1.45,band=new THREE.Mesh(new THREE.TorusGeometry(Rb,.12,20,120),metalMat);band.scale.z=1.6;band.position.y=baseY-Rb+.05;setting.add(band);
+  const tube=.95,Rb=FINGER_D/2+tube;bandCenterY=baseY-Rb+tube*.6;
+  const band=new THREE.Mesh(new THREE.TorusGeometry(Rb,tube,24,160),metalMat);band.scale.z=1.15;band.position.y=bandCenterY;setting.add(band);
+  setting.add(rod(new THREE.Vector3(0,baseY,0),new THREE.Vector3(0,bandCenterY+Rb-tube*.4,0),pr*1.6));
  }else if(w==='Pendant'){
-  let zmin=0;O.forEach(p=>zmin=Math.min(zmin,p[1]));
-  const bp=new THREE.Vector3(0,.02,zmin*s-.22),bail=new THREE.Mesh(new THREE.TorusGeometry(.16,.04,10,30),metalMat);bail.position.copy(bp);bail.rotation.y=Math.PI/2;setting.add(bail);
-  setting.add(rod(new THREE.Vector3(0,0,zmin*s*.96),bp.clone().add(new THREE.Vector3(0,0,.14)),.035));
-  [-1,1].forEach(sg=>{const curve=new THREE.CatmullRomCurve3([bp.clone().add(new THREE.Vector3(0,0,-.16)),new THREE.Vector3(sg*.9,.1,bp.z-1.2),new THREE.Vector3(sg*2.2,.2,bp.z-3.2),new THREE.Vector3(sg*3.4,.3,bp.z-6)]);const chain=new THREE.Mesh(new THREE.TubeGeometry(curve,80,.025,6),metalMat);chain.userData.noFit=true;setting.add(chain)});
+  let zmin=0;outline(sh.id,180).forEach(p=>zmin=Math.min(zmin,p[1]*Rf(Math.atan2(p[1],p[0]))/Math.max(Math.hypot(p[0],p[1]),1e-6)));
+  const bp=new THREE.Vector3(0,.3,zmin*s-2.2),bail=new THREE.Mesh(new THREE.TorusGeometry(1.5,.42,12,36),metalMat);bail.position.copy(bp);bail.rotation.y=Math.PI/2;setting.add(bail);
+  setting.add(rod(new THREE.Vector3(0,0,zmin*s*.95),bp.clone().add(new THREE.Vector3(0,0,1.2)),.4));
+  [-1,1].forEach(sg=>{const curve=new THREE.CatmullRomCurve3([bp.clone().add(new THREE.Vector3(0,0,-1.4)),new THREE.Vector3(sg*6,.6,bp.z-9),new THREE.Vector3(sg*14,1.2,bp.z-24),new THREE.Vector3(sg*20,1.8,bp.z-45)]);const ch=new THREE.Mesh(new THREE.TubeGeometry(curve,120,.3,8),metalMat);ch.userData.noFit=true;setting.add(ch)});
  }else{
-  setting.add(rod(new THREE.Vector3(0,baseY*.55,0),new THREE.Vector3(0,baseY-1.1,0),.04));
-  const back=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.06,30),metalMat);back.position.y=baseY-.8;setting.add(back);
+  setting.add(rod(new THREE.Vector3(0,culY*.55,0),new THREE.Vector3(0,baseY-10,0),.42));
+  const back=new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,.5,36),metalMat);back.position.y=baseY-6.5;setting.add(back);
  }
 }
+let fitR=4;
+function fit(){
+ root.rotation.set(0,0,0);root.scale.setScalar(1);pivot.position.set(0,0,0);root.updateMatrixWorld(true);
+ const box=new THREE.Box3();pivot.traverse(o=>{if(o.isMesh&&!o.userData.noFit)box.expandByObject(o)});
+ const sp=box.getBoundingSphere(new THREE.Sphere());pivot.position.copy(sp.center).negate();fitR=sp.radius;
+}
+function rebuildSetting(){buildSetting();if(!arOn)fit();else placeForAR()}
 
-/* ---------- interaction ---------- */
+/* ================= viewer interaction ================= */
 let rotX=.55,rotY=0,vY=.006,auto=true,dragging=false,lx=0,ly=0,target=null;
 const pts=new Map();let pinch0=0;
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);dragging=true;lx=e.clientX;ly=e.clientY;target=null;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a[0]-b[0],a[1]-b[1])}});
+cv.addEventListener('pointerdown',e=>{if(arOn)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);dragging=true;lx=e.clientX;ly=e.clientY;target=null;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a[0]-b[0],a[1]-b[1])}});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
- if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);dist=Math.min(12,Math.max(4,dist*pinch0/d));pinch0=d;return}
+ if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);dist=Math.min(12,Math.max(3.2,dist*pinch0/d));pinch0=d;return}
  const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;rotY+=dx*.01;rotX=Math.max(-1.4,Math.min(1.55,rotX+dy*.01));vY=dx*.002});
 const up=e=>{pts.delete(e.pointerId);if(!pts.size)dragging=false};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-cv.addEventListener('wheel',e=>{e.preventDefault();target=null;if(e.ctrlKey){dist=Math.min(12,Math.max(4,dist+e.deltaY*.02));return}rotY+=(e.deltaY+e.deltaX)*.004;vY=(e.deltaY+e.deltaX)*.0008},{passive:false});
+cv.addEventListener('wheel',e=>{if(arOn)return;e.preventDefault();target=null;if(e.ctrlKey){dist=Math.min(12,Math.max(3.2,dist+e.deltaY*.02));return}rotY+=(e.deltaY+e.deltaX)*.004;vY=(e.deltaY+e.deltaX)*.0008},{passive:false});
 $('spin').onclick=()=>{auto=!auto;$('spin').classList.toggle('on',auto);$('spin').setAttribute('aria-pressed',auto);if(auto)vY=.006};
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{target=b.dataset.view==='top'?[1.45,Math.round(rotY/6.283)*6.283]:[0.08,Math.round(rotY/6.283)*6.283];auto=false;$('spin').classList.remove('on');vY=0});
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{target=b.dataset.view==='top'?[1.5,Math.round(rotY/6.283)*6.283]:[0.06,Math.round(rotY/6.283)*6.283];auto=false;$('spin').classList.remove('on');vY=0});
 
-/* ---------- UI ---------- */
-function chips(el,items,key,label){el.innerHTML=items.map((it,i)=>`<button class="chip" data-i="${i}">${label(it,i)}</button>`).join('');
+/* ================= UI ================= */
+function chips(el,items,key,label,offset=0){el.innerHTML=items.map((it,i)=>`<button class="chip" data-i="${i+offset}">${label(it,i)}</button>`).join('');
  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;st[key]=+b.dataset.i;update(key)}}
-chips($('colors'),COLORS,'col',c=>`<i style="background:${c[1]}"></i>${c[0]}`);
+chips($('colors'),COLORS.slice(0,10),'col',c=>`<i style="background:${c[1]}"></i>${c[0]}`);
+chips($('fancy'),COLORS.slice(10),'col',c=>`<i style="background:${c[1]}"></i>${c[0].replace('Fancy ','')}`,10);
 chips($('clarity'),CLAR,'cla',c=>c[0]);
 chips($('incs'),INCS,'inc',c=>c[0]);
 chips($('wear'),WEAR,'wear',w=>w);
@@ -324,53 +449,165 @@ $('dots').innerHTML=SHAPES.map((s,i)=>`<button aria-label="${s.name}" data-i="${
 $('dots').onclick=e=>{const b=e.target.closest('button');if(b){st.shape=+b.dataset.i;update('shape')}};
 const step=d=>{st.shape=(st.shape+d+SHAPES.length)%SHAPES.length;update('shape')};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1);if(e.key==='Escape'&&arOn)closeAR()});
 $('ct').oninput=e=>{st.ct=+e.target.value;update('ct')};
 
-let pop=0;
+function summary(){
+ const sh=SHAPES[st.shape],cla=CLAR[st.cla],[L,W]=stoneMM().map(v=>v.toFixed(1)),size=L===W?`${L} mm across`:`${L} × ${W} mm`,col=COLORS[st.col][0];
+ return {sh,cla,size,col,line:`${st.ct.toFixed(2)} ct ${sh.name} · ${col.length<3?col+' colour':col} · ${cla[0]}`};
+}
 function update(k){
- const sh=SHAPES[st.shape],cla=CLAR[st.cla];
- [['colors','col'],['clarity','cla'],['incs','inc'],['wear','wear'],['metal','metal']].forEach(([id,key])=>[...$(id).children].forEach((b,i)=>b.classList.toggle('on',i===st[key])));
+ const {sh,cla,size,col,line}=summary();
+ [['clarity','cla'],['incs','inc'],['wear','wear'],['metal','metal']].forEach(([id,key])=>[...$(id).children].forEach(b=>b.classList.toggle('on',+b.dataset.i===st[key])));
+ [...$('colors').children,...$('fancy').children].forEach(b=>b.classList.toggle('on',+b.dataset.i===st.col));
  [...$('dots').children].forEach((b,i)=>b.classList.toggle('on',i===st.shape));
  $('shapeName').textContent=sh.name;
  $('ct').value=st.ct;$('ctVal').textContent=st.ct.toFixed(2)+' ct';
- const f=Math.cbrt(st.ct),L=(sh.mm[0]*f).toFixed(1),W=(sh.mm[1]*f).toFixed(1),size=L===W?`${L} mm across`:`${L} × ${W} mm`;
  $('ctDesc').textContent=`About ${size} for a well-cut ${sh.name.toLowerCase()}.`;
- $('colVal').textContent=COLORS[st.col][0];$('colDesc').textContent=COLORS[st.col][2];
+ $('colVal').textContent=col;$('colDesc').textContent=COLORS[st.col][2];
  $('claVal').textContent=cla[0];$('claDesc').textContent=cla[2];
  $('incVal').textContent=cla[1]?INCS[st.inc][0]:'None visible';
  $('incDesc').textContent=cla[1]?INCS[st.inc][1]:`At ${cla[0]} there are no inclusions to show — pick a lower clarity to see them.`;
  const w=WEAR[st.wear];
- $('sumText').textContent=`${st.ct.toFixed(2)} ct ${sh.name} · ${COLORS[st.col][0]} colour · ${cla[0]}`;
+ $('sumText').textContent=line;
  $('sumSize').textContent=`${size}${cla[1]?' · '+INCS[st.inc][0].toLowerCase()+' inclusions':''}${w==='Loose'?' · loose stone':' · set as '+w.toLowerCase()+' in '+METALS[st.metal][0].toLowerCase()}`;
+ $('arSpec').textContent=line;
  if(k==='col')applyColor();
  else if(k==='ct'||k==='wear'||k==='metal')rebuildSetting();
  else rebuildGem();
- if(k==='shape')pop=1;
  save();
 }
 $('copy').onclick=async()=>{const t=$('sumText').textContent+' — '+$('sumSize').textContent;try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied ✓'}catch(e){$('copy').textContent='Copy failed — select the text above'}setTimeout(()=>$('copy').textContent='Copy my diamond',1800)};
 
-/* ---------- loop ---------- */
-function resize(){const r=stage.getBoundingClientRect();renderer.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix()}
-const ro=new ResizeObserver(resize);ro.observe(stage);resize();
+/* ================= try-on with the camera =================
+   Hand tracking (Google MediaPipe) runs on the phone itself; the camera picture never leaves the device. */
+const ar=$('ar'),vid=$('vid'),hint=$('arHint');
+let arOn=false,stream=null,facing='environment',landmarker=null,lastVT=-1,lastSeen=0,wantShot=false;
+const arScene=new THREE.Scene();arScene.environment=envPM;
+const arCam=new THREE.OrthographicCamera(0,1,0,-1,-5000,5000);arCam.position.z=2000;
+const anchor=new THREE.Group();arScene.add(anchor);anchor.visible=false;
+// an invisible finger: it hides the back of the band so the ring sits ON the finger, not over it
+const occluder=new THREE.Mesh(new THREE.CylinderGeometry(FINGER_D/2,FINGER_D/2,70,32),new THREE.MeshBasicMaterial({colorWrite:false}));
+occluder.rotation.x=Math.PI/2;occluder.renderOrder=-1;anchor.add(occluder);
+const sm={p:new THREE.Vector3(),s:1,q:new THREE.Quaternion(),init:false};
+
+function placeForAR(){pivot.position.set(0,-bandCenterY,0)}
+async function loadLandmarker(){
+ if(landmarker)return landmarker;
+ const {FilesetResolver,HandLandmarker}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+ const files=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+ const opts=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:d},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.6,minTrackingConfidence:.5});
+ try{landmarker=await HandLandmarker.createFromOptions(files,opts('GPU'))}catch(e){landmarker=await HandLandmarker.createFromOptions(files,opts('CPU'))}
+ return landmarker;
+}
+async function startCamera(){
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},audio:false});
+ vid.srcObject=stream;await vid.play();
+ const s=stream.getVideoTracks()[0].getSettings();
+ const mirror=s.facingMode?s.facingMode==='user':facing==='user';vid.classList.toggle('mirror',mirror);vid.dataset.mirror=mirror?'1':'';
+}
+async function openAR(){
+ if(!navigator.mediaDevices?.getUserMedia){alert('This browser cannot open the camera. Try Chrome or Safari on your phone.');return}
+ arOn=true;ar.classList.add('open');document.body.style.overflow='hidden';
+ hint.hidden=false;hint.textContent='Allow the camera when your phone asks.';
+ if(st.wear!==1){st.wear=1;update('wear')}
+ ar.insertBefore(cv,ar.querySelector('.bar'));
+ anchor.add(pivot);placeForAR();resize();
+ try{
+  await startCamera();
+  hint.textContent='Loading hand tracking…';
+  await loadLandmarker();
+  hint.textContent='Hold your hand flat under the camera, back of the hand facing the phone, fingers spread a little.';
+ }catch(e){
+  hint.textContent=e&&e.name==='NotAllowedError'?'Camera access was blocked. Allow the camera for this site in your browser settings, then try again.':'Could not start the camera or hand tracking. Check your connection and try again.';
+ }
+}
+function closeAR(){
+ arOn=false;ar.classList.remove('open');document.body.style.overflow='';
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+ stage.insertBefore(cv,stage.querySelector('.tools'));
+ root.add(pivot);anchor.visible=false;sm.init=false;fit();resize();
+}
+$('tryon').onclick=openAR;$('arClose').onclick=closeAR;
+$('arFlip').onclick=async()=>{facing=facing==='environment'?'user':'environment';sm.init=false;try{await startCamera()}catch(e){hint.hidden=false;hint.textContent='Could not switch camera.'}};
+$('arPrev').onclick=()=>step(-1);$('arNext').onclick=()=>step(1);
+$('arShot').onclick=()=>{wantShot=true};
+
+function trackHand(now){
+ if(!landmarker||vid.readyState<2||vid.currentTime===lastVT)return;
+ lastVT=vid.currentTime;
+ const r=landmarker.detectForVideo(vid,now);
+ if(!r.landmarks||!r.landmarks.length){if(now-lastSeen>350){anchor.visible=false;hint.hidden=false;hint.textContent='Hold your hand flat under the camera, back of the hand facing the phone, fingers spread a little.'}return}
+ lastSeen=now;hint.hidden=true;
+ applyHand(r.landmarks[0],r.worldLandmarks[0],!!vid.dataset.mirror,vid.videoWidth,vid.videoHeight);
+}
+// lm: 21 points in 0..1 image coordinates; wl: the same points in metres (MediaPipe hand model)
+function applyHand(lm,wl,mirror,vw,vh){
+ const W=ar.clientWidth,H=ar.clientHeight,s=Math.max(W/vw,H/vh),ox=(W-vw*s)/2,oy=(H-vh*s)/2;
+ const sp=i=>{let x=lm[i].x*vw*s+ox;if(mirror)x=W-x;return new THREE.Vector2(x,lm[i].y*vh*s+oy)};
+ const wv=i=>new THREE.Vector3(wl[i].x*(mirror?-1:1),-wl[i].y,-wl[i].z);
+ const p13=sp(13),p14=sp(14),p9=sp(9),p17=sp(17);
+ const pos=p13.clone().lerp(p14,.35);
+ const knuckle=(p13.distanceTo(p9)+p13.distanceTo(p17))/2; // knuckle spacing ≈ finger width
+ const pxPerMm=knuckle*.92/FINGER_D;
+ // orientation: finger direction from the hand's 3D points, stone facing out of the back of the hand
+ let f=wv(14).sub(wv(13)).normalize();
+ let n=new THREE.Vector3().crossVectors(wv(5).sub(wv(0)),wv(17).sub(wv(0))).normalize();if(n.z<0)n.negate();
+ const z=f.sub(n.clone().multiplyScalar(f.dot(n))).normalize(),x=new THREE.Vector3().crossVectors(n,z);
+ const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,n,z));
+ const P=new THREE.Vector3(pos.x,-pos.y,0);
+ if(!sm.init){sm.p.copy(P);sm.s=pxPerMm;sm.q.copy(q);sm.init=true}
+ else{sm.p.lerp(P,.55);sm.s+=(pxPerMm-sm.s)*.35;sm.q.slerp(q,.45)}
+ anchor.position.copy(sm.p);anchor.scale.setScalar(sm.s);anchor.quaternion.copy(sm.q);anchor.visible=true;
+}
+function takePhoto(){
+ const W=cv.width,H=cv.height,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ const vw=vid.videoWidth,vh=vid.videoHeight,s=Math.max(W/vw,H/vh);
+ x.save();if(vid.dataset.mirror){x.translate(W,0);x.scale(-1,1)}x.drawImage(vid,(W-vw*s)/2,(H-vh*s)/2,vw*s,vh*s);x.restore();
+ x.drawImage(cv,0,0);
+ $('flash').style.opacity=.8;setTimeout(()=>$('flash').style.opacity=0,120);
+ c.toBlob(async b=>{const file=new File([b],'my-diamond.jpg',{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'My diamond',text:summary().line})}catch(e){}}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='my-diamond.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+ },'image/jpeg',.92);
+}
+
+/* ================= render loop ================= */
+function resize(){
+ const el=arOn?ar:stage,r=el.getBoundingClientRect();
+ renderer.setSize(r.width,r.height,false);
+ cam.aspect=r.width/r.height;cam.updateProjectionMatrix();
+ arCam.left=0;arCam.right=r.width;arCam.top=0;arCam.bottom=-r.height;arCam.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);addEventListener('resize',resize);resize();
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;if(reduce){auto=false;$('spin').classList.remove('on')}
-let t0=performance.now();
+let t0=performance.now(),slow=0;
 function loop(now){
- const dt=Math.min(.05,(now-t0)/1000);t0=now;
- if(target){rotX+=(target[0]-rotX)*.12;rotY+=(target[1]-rotY)*.12}
- else if(!dragging){if(auto)vY+=(.006-vY)*.03;else vY*=.94;rotY+=vY}
- root.rotation.set(rotX,rotY,0);
- // distance that fits a sphere of radius fitR in both the height and the width of the stage
- const half=THREE.MathUtils.degToRad(cam.fov/2),halfW=Math.atan(Math.tan(half)*cam.aspect);
- const loose=WEAR[st.wear]==='Loose',d=fitR/Math.sin(Math.min(half,halfW))*(loose?(cam.aspect<1?1.2:.92):1.08)*(dist/7); // phones: leave room for the arrows
- cam.position.set(0,d*.03,d);cam.lookAt(0,0,0);
- if(pop>0){pop=Math.max(0,pop-dt*2.5);const s=1-.12*Math.sin(pop*Math.PI);root.scale.setScalar(s)}
- const tt=now/1000;sparkles.forEach(sp=>{const v=Math.sin(tt*sp.userData.sp+sp.userData.ph+rotY*3);sp.material.opacity=Math.pow(Math.max(0,v),10)*.9});
- renderer.render(scene,cam);requestAnimationFrame(loop);
+ const dt=Math.min(.1,(now-t0)/1000);t0=now;
+ // keep it smooth on slower phones: fewer bounces, then lower resolution
+ if(dt>.045)slow++;else slow=Math.max(0,slow-1);
+ if(slow>40){slow=0;if(quality>1){quality=Math.max(1,quality-.25);renderer.setPixelRatio(quality);resize()}else if(diamondUniforms.bounces.value>5)diamondUniforms.bounces.value--}
+ if(arOn){
+  trackHand(now);
+  renderer.render(arScene,arCam);
+  if(wantShot){wantShot=false;takePhoto()}
+ }else{
+  if(target){rotX+=(target[0]-rotX)*.12;rotY+=(target[1]-rotY)*.12}
+  else if(!dragging){if(auto)vY+=(.006-vY)*.03;else vY*=.94;rotY+=vY}
+  root.rotation.set(rotX,rotY,0);
+  const half=THREE.MathUtils.degToRad(cam.fov/2),halfW=Math.atan(Math.tan(half)*cam.aspect);
+  const loose=WEAR[st.wear]==='Loose',d=fitR/Math.sin(Math.min(half,halfW))*(loose?(cam.aspect<1?1.2:.95):1.08)*(dist/7);
+  cam.position.set(0,d*.03,d);cam.lookAt(0,0,0);
+  renderer.render(scene,cam);
+ }
+ requestAnimationFrame(loop);
 }
-update('shape');requestAnimationFrame(loop);
-}
+update('shape');$('loading').remove();requestAnimationFrame(loop);
+// for debugging in the browser console; testHand() shows the try-on with a sample hand (no camera needed)
+window.DTOOL={diamondUniforms,renderer,occluder,get quality(){return quality},
+ testHand(lm,wl){arOn=true;ar.classList.add('open');ar.insertBefore(cv,ar.querySelector('.bar'));if(st.wear!==1){st.wear=1;update('wear')}anchor.add(pivot);placeForAR();resize();hint.hidden=true;sm.init=false;applyHand(lm,wl,false,ar.clientWidth,ar.clientHeight)},
+ close:()=>closeAR()};
 </script>
 </body>
 </html>
