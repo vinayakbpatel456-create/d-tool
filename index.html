@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D-Tool · Diamond Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: elegant, calm, a jeweller's counter — few hues, lots of air.
+   IDEA: the jeweller's black velvet tray under a spotlight, with a grading card beside it.
+   PICTURE: one large live 3D diamond on velvet, turning under the light.
+   COLOUR and TYPE: velvet black stage, white or ink page, ice-blue accent; Cormorant titles, Manrope body.
+   LAYOUT: stage left (big), grading card right; stacks stage-first below 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0c0f);--ink:light-dark(#15161a,#eef0f4);--mute:light-dark(#5d616b,#a3a8b4);--line:light-dark(#e3e5ea,#23262e);--card:light-dark(#f6f7f9,#13151a);--acc:light-dark(#1d6fd1,#8cc8ff);--accbg:light-dark(#e6f0fc,#16283d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+header{padding:22px max(4vw,16px) 10px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+h1{font:600 clamp(32px,4vw,46px)/1.05 "Cormorant Garamond",Georgia,serif;margin:0}
+header p{margin:0;color:var(--mute)}
+main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;padding:8px max(4vw,16px) 40px;max-width:1400px;margin:0 auto}
+.stage{position:sticky;top:16px;align-self:start;height:min(calc(100svh - 110px),820px);border-radius:22px;overflow:hidden;min-height:520px;background:radial-gradient(120% 90% at 50% 38%,#2a2d38 0%,#121319 48%,#060608 100%);color:#eef0f4;touch-action:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.stage canvas:active{cursor:grabbing}
+.arrow{position:absolute;top:50%;transform:translateY(-50%);width:56px;height:56px;border-radius:50%;border:1px solid #ffffff33;background:#ffffff14;color:#fff;font-size:26px;cursor:pointer;display:grid;place-items:center;backdrop-filter:blur(6px);z-index:2}
+.arrow:hover{background:#ffffff2a}.arrow:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.arrow.l{left:14px}.arrow.r{right:14px}
+.shapebar{position:absolute;left:0;right:0;bottom:18px;text-align:center;z-index:2;pointer-events:none}
+.shapebar b{font:600 30px/1.1 "Cormorant Garamond",Georgia,serif;display:block}
+.dots{display:flex;gap:7px;justify-content:center;margin-top:8px;pointer-events:auto}
+.dots button{width:9px;height:9px;padding:0;border-radius:50%;border:0;background:#ffffff40;cursor:pointer}
+.dots button.on{background:#fff;width:22px;border-radius:5px}
+.tools{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:8px;z-index:2;flex-wrap:wrap}
+.tools span{font-size:13px;color:#c6cad4;align-self:center}
+.tools .grp{display:flex;gap:6px}
+.pill{border:1px solid #ffffff33;background:#ffffff12;color:#fff;border-radius:999px;padding:8px 14px;font:500 13px Manrope,sans-serif;cursor:pointer;min-height:36px}
+.pill.on{background:#fff;color:#111}
+.panel{display:flex;flex-direction:column;gap:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.box h2{font:600 15px/1.2 Manrope,sans-serif;margin:0 0 10px;display:flex;justify-content:space-between;gap:8px}
+.box h2 em{font-style:normal;color:var(--acc)}
+.desc{margin:10px 0 0;font-size:14px;color:var(--mute);min-height:2.6em}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px 11px;font:500 14px Manrope,sans-serif;cursor:pointer;min-height:40px;min-width:44px;white-space:nowrap}
+.chip.on{border-color:var(--acc);background:var(--accbg);color:var(--acc);font-weight:700}
+.chip i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid #0002}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:6px}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.sum{background:var(--ink);color:var(--bg);border:0}
+.sum p{margin:0 0 12px;font:600 22px/1.25 "Cormorant Garamond",Georgia,serif}
+.sum small{display:block;opacity:.75;font-size:13px;margin-bottom:12px}
+.sum button{background:var(--bg);color:var(--ink);border:0;border-radius:10px;padding:10px 16px;font:700 14px Manrope,sans-serif;cursor:pointer;min-height:44px}
+.note{font-size:13px;color:var(--mute);margin:0}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.stage{position:relative;top:0;height:62svh;min-height:420px}}
+@media(max-width:600px){.stage{height:58svh;min-height:400px;border-radius:16px}.arrow{width:46px;height:46px}.shapebar b{font-size:24px}.tools span{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>D-Tool</h1>
+  <p>Build your diamond — shape, colour, clarity and what's inside.</p>
+</header>
+<main>
+  <section class="stage" id="stage" aria-label="3D diamond viewer">
+    <canvas id="cv"></canvas>
+    <div class="tools">
+      <div class="grp">
+        <button class="pill on" id="spin" aria-pressed="true">Auto‑spin</button>
+        <button class="pill" data-view="top">Top</button>
+        <button class="pill" data-view="side">Side</button>
+      </div>
+      <span>Drag or scroll to turn · pinch to zoom</span>
+    </div>
+    <button class="arrow l" id="prev" aria-label="Previous shape">‹</button>
+    <button class="arrow r" id="next" aria-label="Next shape">›</button>
+    <div class="shapebar"><b id="shapeName">Round brilliant</b><div class="dots" id="dots"></div></div>
+  </section>
+
+  <aside class="panel">
+    <div class="box">
+      <h2>Carat <em id="ctVal">1.00 ct</em></h2>
+      <input type="range" id="ct" min="0.3" max="3" step="0.05" value="1" aria-label="Carat weight">
+      <p class="desc" id="ctDesc"></p>
+    </div>
+    <div class="box">
+      <h2>Colour <em id="colVal">G</em></h2>
+      <div class="row" id="colors"></div>
+      <div class="scale"><span>Colourless</span><span>Near colourless</span><span>Faint</span></div>
+      <p class="desc" id="colDesc"></p>
+    </div>
+    <div class="box">
+      <h2>Clarity <em id="claVal">VS1</em></h2>
+      <div class="row" id="clarity"></div>
+      <p class="desc" id="claDesc"></p>
+    </div>
+    <div class="box">
+      <h2>Inclusion type <em id="incVal">Crystal</em></h2>
+      <div class="row" id="incs"></div>
+      <p class="desc" id="incDesc"></p>
+    </div>
+    <div class="box">
+      <h2>Wear it as</h2>
+      <div class="row" id="wear"></div>
+      <div class="row" id="metal" style="margin-top:8px"></div>
+    </div>
+    <div class="box sum">
+      <p id="sumText"></p>
+      <small id="sumSize"></small>
+      <button id="copy">Copy my diamond</button>
+    </div>
+    <p class="note">Inclusions are drawn larger than life so you can see the difference between grades. Sizes are typical for well-cut stones.</p>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const SHAPES=[
+ {id:'round',name:'Round brilliant',tbl:.57,ch:.30,pav:.86,mm:[6.5,6.5]},
+ {id:'princess',name:'Princess',tbl:.70,ch:.22,pav:.95,mm:[5.5,5.5]},
+ {id:'oval',name:'Oval',tbl:.58,ch:.28,pav:.84,mm:[7.7,5.7]},
+ {id:'emerald',name:'Emerald',tbl:.66,ch:.22,pav:.70,mm:[7.0,5.0]},
+ {id:'cushion',name:'Cushion',tbl:.60,ch:.30,pav:.90,mm:[6.0,5.5]},
+ {id:'pear',name:'Pear',tbl:.56,ch:.28,pav:.84,mm:[8.5,5.5]},
+ {id:'heart',name:'Heart',tbl:.56,ch:.28,pav:.84,mm:[6.8,6.8]},
+ {id:'marquise',name:'Marquise',tbl:.52,ch:.28,pav:.80,mm:[10,5]}];
+const COLORS=[['D','#ffffff','Exceptional white. The rarest grade — completely colourless, even to an expert.'],['E','#fffefb','Exceptional white. Only a gemologist could tell it apart from D.'],['F','#fffdf6','Rare white. Still colourless to the eye — a top-tier choice.'],['G','#fffbee','Near colourless. Looks white in any setting; a favourite for value.'],['H','#fff8e2','Near colourless. A hint of warmth only seen side-by-side with a D.'],['I','#fff4d4','Near colourless. Slight warmth — lovely in yellow or rose gold.'],['J','#fff0c4','Near colourless. Faint warmth that can show in larger stones.'],['K','#ffeab0','Faint yellow. Visible warmth; can look charming and vintage.'],['L','#ffe39c','Faint yellow. Clearly warm; best paired with yellow gold.'],['M','#ffdc88','Faint yellow. Noticeably warm tone at a much lower price.']];
+const CLAR=[['FL',0,'Flawless — nothing inside or on the surface, even at 10× magnification.'],['IF',0,'Internally flawless — nothing inside; only tiny surface marks under 10×.'],['VVS1',1,'Very very slightly included — extremely hard to find even under 10×.'],['VVS2',2,'Very very slightly included — very hard to see under 10×.'],['VS1',3,'Very slightly included — minor inclusions, invisible to the naked eye.'],['VS2',5,'Very slightly included — usually eye-clean; the sweet spot for value.'],['SI1',8,'Slightly included — noticeable under 10×, often still eye-clean.'],['SI2',12,'Slightly included — may be visible to the eye from below or in larger stones.'],['I1',20,'Included — inclusions can be seen and may affect sparkle.']];
+const INCS=[['Pinpoint','Tiny dots of mineral — the most common and least noticeable.'],['Crystal','A small mineral crystal trapped as the diamond formed.'],['Feather','A tiny internal crack that can look white and wispy.'],['Cloud','A cluster of pinpoints that can soften the sparkle if large.'],['Needle','A thin, long crystal that looks like a fine line.']];
+const WEAR=['Loose','Ring','Pendant','Earrings'];
+const METALS=[['Platinum','#e6e7ea'],['Yellow gold','#d9b04a'],['Rose gold','#e3a58a']];
+
+let st={shape:0,ct:1,col:3,cla:4,inc:1,wear:0,metal:0};
+try{Object.assign(st,JSON.parse(localStorage.getItem('dtool.v2')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('dtool.v2',JSON.stringify(st))}catch(e){}};
+const $=id=>document.getElementById(id);
+
+/* ---------- shape outlines ---------- */
+function outline(id,n){
+ const P=[];
+ for(let i=0;i<n;i++){
+  const t=i/n*Math.PI*2,c=Math.cos(t),s=Math.sin(t),ac=Math.abs(c),as=Math.abs(s);
+  let x,z,r;
+  if(id==='round'){r=1}
+  else if(id==='oval'){r=1/Math.sqrt(c*c+(s/.74)**2)}
+  else if(id==='cushion'){r=1/Math.pow(ac**4+(as/.92)**4,.25)}
+  else if(id==='princess'){r=Math.min(1/Math.max(ac,1e-6),1/Math.max(as,1e-6))}
+  else if(id==='emerald'){r=Math.min(1/Math.max(ac,1e-6),.7/Math.max(as,1e-6),1.5/(ac+as/.7))}
+  if(r!==undefined){x=r*c;z=r*s}
+  else if(id==='marquise'){x=c;z=.5*s*as}
+  else if(id==='pear'){if(c<=0){x=-.38+.62*c;z=.62*s}else{x=-.38+1.38*c;z=.62*s*((1-c)+c*as)}} // round end left, point right
+  else if(id==='heart'){x=16*s**3/17;z=-(13*c-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)+2.5)/15.5}
+  P.push([x,z]);
+ }
+ return P;
+}
+
+/* ---------- diamond geometry ---------- */
+function buildGeo(sh){
+ const n=sh.id==='princess'||sh.id==='emerald'?32:40;
+ const O=outline(sh.id,n),M=O.map((p,i)=>{const q=O[(i+1)%n];return[(p[0]+q[0])/2,(p[1]+q[1])/2]});
+ const V=(p,s,y)=>new THREE.Vector3(p[0]*s,y,p[1]*s);
+ const gt=.03,{tbl,ch,pav}=sh;
+ const R0=O.map(p=>V(p,tbl,ch)),R1=M.map(p=>V(p,(tbl+1)/2+.04,ch*.5)),R2=O.map(p=>V(p,1,0)),R3=O.map(p=>V(p,1,-gt)),R4=M.map(p=>V(p,.55,-gt-(pav-gt)*.5));
+ const top=new THREE.Vector3(0,ch,0),cul=new THREE.Vector3(0,-pav,0);
+ const groups=[],nx=i=>(i+1)%n;
+ groups.push(O.map((_,i)=>[top,R0[i],R0[nx(i)]]));
+ let g=[];O.forEach((_,i)=>{g.push([R0[i],R0[nx(i)],R1[i]],[R0[nx(i)],R1[nx(i)],R1[i]])});groups.push(g);
+ g=[];O.forEach((_,i)=>{g.push([R1[i],R1[nx(i)],R2[nx(i)]],[R1[i],R2[nx(i)],R2[i]])});groups.push(g);
+ g=[];O.forEach((_,i)=>{g.push([R2[i],R2[nx(i)],R3[i]],[R2[nx(i)],R3[nx(i)],R3[i]])});groups.push(g);
+ g=[];O.forEach((_,i)=>{g.push([R3[i],R3[nx(i)],R4[i]],[R3[nx(i)],R4[nx(i)],R4[i]])});groups.push(g);
+ groups.push(O.map((_,i)=>[cul,R4[nx(i)],R4[i]]));
+ const pos=[],nor=[],C=new THREE.Vector3(0,-.15,0),a=new THREE.Vector3(),b=new THREE.Vector3(),nn=new THREE.Vector3(),cen=new THREE.Vector3();
+ for(const grp of groups){
+  let score=0;
+  for(const t of grp){a.subVectors(t[1],t[0]);b.subVectors(t[2],t[0]);nn.crossVectors(a,b);cen.copy(t[0]).add(t[1]).add(t[2]).divideScalar(3).sub(C);score+=nn.dot(cen)}
+  for(const t of grp){
+   const T=score<0?[t[0],t[2],t[1]]:t;
+   a.subVectors(T[1],T[0]);b.subVectors(T[2],T[0]);nn.crossVectors(a,b).normalize();
+   for(const v of T){pos.push(v.x,v.y,v.z);nor.push(nn.x,nn.y,nn.z)}
+  }
+ }
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+ geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+ return {geo,O,R0};
+}
+
+/* ---------- renderer & scene ---------- */
+const stage=$('stage'),cv=$('cv');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.0;
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(32,1,.1,100);
+let dist=7;
+
+/* Jeweller's lighting: a black room with thin bright strip lights and a few small coloured
+   spots. Facets then flip between deep black and bright white (contrast = sparkle), with
+   flashes of colour ("fire"). One big bright light would wash the stone out to a white blob. */
+const envScene=new THREE.Scene();envScene.background=new THREE.Color(0x060607);
+const envAdd=(x,y,z,w,h,c,k)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(k),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);envScene.add(m)};
+for(let i=0;i<14;i++){const a=i/14*Math.PI*2;envAdd(Math.cos(a)*6,(i%2?3.4:.2),Math.sin(a)*6,1.2,i%2?4.2:3.4,0xffffff,i%3?1.8:2.8)}
+for(let i=0;i<7;i++){const a=i/7*Math.PI*2+.3;envAdd(Math.cos(a)*3,7,Math.sin(a)*3,1.1,3.4,0xffffff,2.6)}
+envAdd(0,8,0,1.4,1.4,0xffffff,3.5);
+for(let i=0;i<9;i++){const a=i/9*Math.PI*2+.2;envAdd(Math.cos(a)*5.5,-3.2,Math.sin(a)*5.5,1.1,3.4,0xffffff,1.4)}
+for(let i=0;i<8;i++){const a=i/8*Math.PI*2+.5;envAdd(Math.cos(a)*3,-7,Math.sin(a)*3,1.1,3.4,0xffffff,1.6)}
+envAdd(0,-8,0,1.6,1.6,0xffffff,2);
+for(let i=0;i<14;i++){const a=(i+.5)/14*Math.PI*2;envAdd(Math.cos(a)*6.5,1.8,Math.sin(a)*6.5,.5,1.4,0xffffff,1.2)}
+[[0x6fb6ff,4,2.5,-3],[0xff7ac8,-4,3,3],[0xffd56a,-3,-2,-4],[0x7dffc0,3,-2.5,4],[0xb48cff,5,0,1],[0xff9a5a,-5,1,-1],[0x7ad7ff,0,-4,5]].forEach(([c,x,y,z])=>envAdd(x,y,z,.8,.8,c,6));
+// A sharp cube map (no blur): blurring would average the strips into flat grey.
+const cubeRT=new THREE.WebGLCubeRenderTarget(512,{encoding:THREE.sRGBEncoding});
+new THREE.CubeCamera(.1,50,cubeRT).update(renderer,envScene);
+scene.environment=cubeRT.texture;
+const key=new THREE.DirectionalLight(0xffffff,.6);key.position.set(3,6,5);scene.add(key);
+
+const root=new THREE.Group();scene.add(root);
+const pivot=new THREE.Group();root.add(pivot); // offset so the whole piece turns around its own centre
+const gem=new THREE.Group();pivot.add(gem);
+const setting=new THREE.Group();pivot.add(setting);
+// inner faces act like mirrors (light bouncing inside the stone); outer faces are a thin glassy skin
+const backMat=new THREE.MeshStandardMaterial({metalness:1,roughness:0,side:THREE.BackSide,envMapIntensity:1.5});
+const frontMat=new THREE.MeshPhysicalMaterial({metalness:0,roughness:0,clearcoat:1,clearcoatRoughness:0,transparent:true,opacity:.16,envMapIntensity:1.4,depthWrite:false,side:THREE.FrontSide});
+const darkInc=new THREE.MeshBasicMaterial({color:0x1a1a1f});
+const whiteInc=new THREE.MeshBasicMaterial({color:0xf4f6ff,transparent:true,opacity:.85,side:THREE.DoubleSide});
+const metalMat=new THREE.MeshStandardMaterial({metalness:1,roughness:.18,envMapIntensity:1.6});
+
+function starTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.15,'rgba(255,255,255,.8)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);x.fillStyle='#fff';x.fillRect(31,0,2,64);x.fillRect(0,31,64,2);return new THREE.CanvasTexture(c)}
+const sTex=starTex();let sparkles=[];
+
+let cur=null;
+function rnd(seed){return()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646}}
+function rod(a,b,r){const d=b.clone().sub(a),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),12),metalMat);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m}
+
+function rebuildGem(){
+ while(gem.children.length)gem.remove(gem.children[0]);
+ sparkles=[];
+ const sh=SHAPES[st.shape];cur=buildGeo(sh);
+ const back=new THREE.Mesh(cur.geo,backMat);back.renderOrder=0;
+ const front=new THREE.Mesh(cur.geo,frontMat);front.renderOrder=3;
+ gem.add(back,front);
+ const R=rnd(7+st.shape*31+st.cla*7);
+ const count=CLAR[st.cla][1],k=.8+st.cla*.12;
+ for(let i=0;i<count;i++){
+  const p=cur.O[Math.floor(R()*cur.O.length)],f=R()*.55;
+  const pos=new THREE.Vector3(p[0]*f,-.05-R()*.35,p[1]*f);
+  const type=INCS[st.inc][0];let m;
+  if(type==='Pinpoint'){m=new THREE.Mesh(new THREE.SphereGeometry(.018*k,8,6),darkInc)}
+  else if(type==='Crystal'){m=new THREE.Mesh(new THREE.OctahedronGeometry(.045*k),darkInc)}
+  else if(type==='Feather'){m=new THREE.Mesh(new THREE.PlaneGeometry(.16*k,.06*k),whiteInc)}
+  else if(type==='Needle'){m=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.22*k,5),whiteInc)}
+  else{m=new THREE.Group();for(let j=0;j<10;j++){const d=new THREE.Mesh(new THREE.SphereGeometry(.012*k,6,4),whiteInc);d.position.set((R()-.5)*.12*k,(R()-.5)*.06*k,(R()-.5)*.12*k);d.renderOrder=1;m.add(d)}}
+  m.position.copy(pos);m.rotation.set(R()*6,R()*6,R()*6);m.renderOrder=1;gem.add(m);
+ }
+ cur.R0.forEach((v,i)=>{if(i%3)return;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:sTex,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:0}));sp.position.copy(v).multiplyScalar(1.01);sp.scale.setScalar(.22);sp.renderOrder=4;sp.userData={ph:Math.random()*6.28,sp:1.5+Math.random()*2};gem.add(sp);sparkles.push(sp)});
+ applyColor();rebuildSetting();
+}
+function applyColor(){const c=new THREE.Color(COLORS[st.col][1]);backMat.color.copy(c);frontMat.color.copy(c)}
+
+/* Frame the camera on whatever is shown (loose stone, ring, pendant, earring) so it is
+   always big, centred and never cropped. The pendant chain is left out on purpose. */
+let fitR=1.2;
+function fit(){
+ root.rotation.set(0,0,0);root.scale.setScalar(1);pivot.position.set(0,0,0);root.updateMatrixWorld(true);
+ const box=new THREE.Box3();
+ pivot.traverse(o=>{if(o.isMesh&&!o.userData.noFit)box.expandByObject(o)});
+ const sp=box.getBoundingSphere(new THREE.Sphere());
+ pivot.position.copy(sp.center).negate();fitR=sp.radius;
+}
+function rebuildSetting(){buildSetting();fit()}
+function buildSetting(){
+ while(setting.children.length)setting.remove(setting.children[0]);
+ const s=Math.cbrt(st.ct),sh=SHAPES[st.shape],w=WEAR[st.wear];
+ gem.scale.setScalar(s);
+ metalMat.color.set(METALS[st.metal][1]);
+ $('metal').style.display=w==='Loose'?'none':'flex';
+ if(w==='Loose')return;
+ const O=cur.O,n=O.length,idx=[n/8,3*n/8,5*n/8,7*n/8].map(Math.round);
+ if(sh.id==='pear'||sh.id==='marquise'||sh.id==='heart'){idx.splice(0,4,0,Math.round(n/4),Math.round(n/2),Math.round(3*n/4))}
+ const baseY=-sh.pav*s*.75;
+ idx.forEach(i=>{const p=O[i%n];
+  const tip=new THREE.Vector3(p[0]*s*.97,sh.ch*s*.45,p[1]*s*.97),mid=new THREE.Vector3(p[0]*s*1.03,-.02*s,p[1]*s*1.03),low=new THREE.Vector3(p[0]*s*.42,baseY,p[1]*s*.42);
+  setting.add(rod(mid,tip,.045),rod(low,mid,.05));
+  const ball=new THREE.Mesh(new THREE.SphereGeometry(.06,12,8),metalMat);ball.position.copy(tip);setting.add(ball)});
+ const basket=new THREE.Mesh(new THREE.TorusGeometry(.45*s,.035,10,40),metalMat);basket.rotation.x=Math.PI/2;basket.position.y=baseY*.55;setting.add(basket);
+ if(w==='Ring'){
+  const Rb=1.45,band=new THREE.Mesh(new THREE.TorusGeometry(Rb,.12,20,120),metalMat);band.scale.z=1.6;band.position.y=baseY-Rb+.05;setting.add(band);
+ }else if(w==='Pendant'){
+  let zmin=0;O.forEach(p=>zmin=Math.min(zmin,p[1]));
+  const bp=new THREE.Vector3(0,.02,zmin*s-.22),bail=new THREE.Mesh(new THREE.TorusGeometry(.16,.04,10,30),metalMat);bail.position.copy(bp);bail.rotation.y=Math.PI/2;setting.add(bail);
+  setting.add(rod(new THREE.Vector3(0,0,zmin*s*.96),bp.clone().add(new THREE.Vector3(0,0,.14)),.035));
+  [-1,1].forEach(sg=>{const curve=new THREE.CatmullRomCurve3([bp.clone().add(new THREE.Vector3(0,0,-.16)),new THREE.Vector3(sg*.9,.1,bp.z-1.2),new THREE.Vector3(sg*2.2,.2,bp.z-3.2),new THREE.Vector3(sg*3.4,.3,bp.z-6)]);const chain=new THREE.Mesh(new THREE.TubeGeometry(curve,80,.025,6),metalMat);chain.userData.noFit=true;setting.add(chain)});
+ }else{
+  setting.add(rod(new THREE.Vector3(0,baseY*.55,0),new THREE.Vector3(0,baseY-1.1,0),.04));
+  const back=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.06,30),metalMat);back.position.y=baseY-.8;setting.add(back);
+ }
+}
+
+/* ---------- interaction ---------- */
+let rotX=.55,rotY=0,vY=.006,auto=true,dragging=false,lx=0,ly=0,target=null;
+const pts=new Map();let pinch0=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);dragging=true;lx=e.clientX;ly=e.clientY;target=null;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a[0]-b[0],a[1]-b[1])}});
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);dist=Math.min(12,Math.max(4,dist*pinch0/d));pinch0=d;return}
+ const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;rotY+=dx*.01;rotX=Math.max(-1.4,Math.min(1.55,rotX+dy*.01));vY=dx*.002});
+const up=e=>{pts.delete(e.pointerId);if(!pts.size)dragging=false};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();target=null;if(e.ctrlKey){dist=Math.min(12,Math.max(4,dist+e.deltaY*.02));return}rotY+=(e.deltaY+e.deltaX)*.004;vY=(e.deltaY+e.deltaX)*.0008},{passive:false});
+$('spin').onclick=()=>{auto=!auto;$('spin').classList.toggle('on',auto);$('spin').setAttribute('aria-pressed',auto);if(auto)vY=.006};
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{target=b.dataset.view==='top'?[1.45,Math.round(rotY/6.283)*6.283]:[0.08,Math.round(rotY/6.283)*6.283];auto=false;$('spin').classList.remove('on');vY=0});
+
+/* ---------- UI ---------- */
+function chips(el,items,key,label){el.innerHTML=items.map((it,i)=>`<button class="chip" data-i="${i}">${label(it,i)}</button>`).join('');
+ el.onclick=e=>{const b=e.target.closest('button');if(!b)return;st[key]=+b.dataset.i;update(key)}}
+chips($('colors'),COLORS,'col',c=>`<i style="background:${c[1]}"></i>${c[0]}`);
+chips($('clarity'),CLAR,'cla',c=>c[0]);
+chips($('incs'),INCS,'inc',c=>c[0]);
+chips($('wear'),WEAR,'wear',w=>w);
+chips($('metal'),METALS,'metal',m=>`<i style="background:${m[1]}"></i>${m[0]}`);
+$('dots').innerHTML=SHAPES.map((s,i)=>`<button aria-label="${s.name}" data-i="${i}"></button>`).join('');
+$('dots').onclick=e=>{const b=e.target.closest('button');if(b){st.shape=+b.dataset.i;update('shape')}};
+const step=d=>{st.shape=(st.shape+d+SHAPES.length)%SHAPES.length;update('shape')};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+$('ct').oninput=e=>{st.ct=+e.target.value;update('ct')};
+
+let pop=0;
+function update(k){
+ const sh=SHAPES[st.shape],cla=CLAR[st.cla];
+ [['colors','col'],['clarity','cla'],['incs','inc'],['wear','wear'],['metal','metal']].forEach(([id,key])=>[...$(id).children].forEach((b,i)=>b.classList.toggle('on',i===st[key])));
+ [...$('dots').children].forEach((b,i)=>b.classList.toggle('on',i===st.shape));
+ $('shapeName').textContent=sh.name;
+ $('ct').value=st.ct;$('ctVal').textContent=st.ct.toFixed(2)+' ct';
+ const f=Math.cbrt(st.ct),L=(sh.mm[0]*f).toFixed(1),W=(sh.mm[1]*f).toFixed(1),size=L===W?`${L} mm across`:`${L} × ${W} mm`;
+ $('ctDesc').textContent=`About ${size} for a well-cut ${sh.name.toLowerCase()}.`;
+ $('colVal').textContent=COLORS[st.col][0];$('colDesc').textContent=COLORS[st.col][2];
+ $('claVal').textContent=cla[0];$('claDesc').textContent=cla[2];
+ $('incVal').textContent=cla[1]?INCS[st.inc][0]:'None visible';
+ $('incDesc').textContent=cla[1]?INCS[st.inc][1]:`At ${cla[0]} there are no inclusions to show — pick a lower clarity to see them.`;
+ const w=WEAR[st.wear];
+ $('sumText').textContent=`${st.ct.toFixed(2)} ct ${sh.name} · ${COLORS[st.col][0]} colour · ${cla[0]}`;
+ $('sumSize').textContent=`${size}${cla[1]?' · '+INCS[st.inc][0].toLowerCase()+' inclusions':''}${w==='Loose'?' · loose stone':' · set as '+w.toLowerCase()+' in '+METALS[st.metal][0].toLowerCase()}`;
+ if(k==='col')applyColor();
+ else if(k==='ct'||k==='wear'||k==='metal')rebuildSetting();
+ else rebuildGem();
+ if(k==='shape')pop=1;
+ save();
+}
+$('copy').onclick=async()=>{const t=$('sumText').textContent+' — '+$('sumSize').textContent;try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied ✓'}catch(e){$('copy').textContent='Copy failed — select the text above'}setTimeout(()=>$('copy').textContent='Copy my diamond',1800)};
+
+/* ---------- loop ---------- */
+function resize(){const r=stage.getBoundingClientRect();renderer.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix()}
+const ro=new ResizeObserver(resize);ro.observe(stage);resize();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;if(reduce){auto=false;$('spin').classList.remove('on')}
+let t0=performance.now();
+function loop(now){
+ const dt=Math.min(.05,(now-t0)/1000);t0=now;
+ if(target){rotX+=(target[0]-rotX)*.12;rotY+=(target[1]-rotY)*.12}
+ else if(!dragging){if(auto)vY+=(.006-vY)*.03;else vY*=.94;rotY+=vY}
+ root.rotation.set(rotX,rotY,0);
+ // distance that fits a sphere of radius fitR in both the height and the width of the stage
+ const half=THREE.MathUtils.degToRad(cam.fov/2),halfW=Math.atan(Math.tan(half)*cam.aspect);
+ const loose=WEAR[st.wear]==='Loose',d=fitR/Math.sin(Math.min(half,halfW))*(loose?(cam.aspect<1?1.2:.92):1.08)*(dist/7); // phones: leave room for the arrows
+ cam.position.set(0,d*.03,d);cam.lookAt(0,0,0);
+ if(pop>0){pop=Math.max(0,pop-dt*2.5);const s=1-.12*Math.sin(pop*Math.PI);root.scale.setScalar(s)}
+ const tt=now/1000;sparkles.forEach(sp=>{const v=Math.sin(tt*sp.userData.sp+sp.userData.ph+rotY*3);sp.material.opacity=Math.pow(Math.max(0,v),10)*.9});
+ renderer.render(scene,cam);requestAnimationFrame(loop);
+}
+update('shape');requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
