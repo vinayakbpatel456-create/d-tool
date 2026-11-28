@@ -1,5 +1,7 @@
 # D-Tool · Diamond Tool
 
+**▶ Try it live: https://vinayakbpatel456-create.github.io/d-tool/**
+
 **Tool 1 of 20.** I'm building 20 tools that help everyday people understand what they're buying, avoid being misled, and solve real problems in their lives.
 
 D-Tool lets anyone build a diamond on screen before buying one for a ring, earrings or a necklace. You change the shape, carat, colour and clarity and watch a big 3D diamond change in front of you, so the jeweller's grading terms finally make sense.
