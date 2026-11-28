@@ -378,20 +378,28 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
 // Jeweller's lighting: a dark room with large soft boxes overhead and tall strip lights around.
 // Diamonds need dark AND bright around them: the contrast between facets is what reads as sparkle.
 // a soft grey studio (not a black void), so the "dark" facets read as glassy grey like real photographs
-const envScene=new THREE.Scene();
-envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20,32,16),new THREE.MeshBasicMaterial({color:new THREE.Color(.06,.063,.068),side:THREE.BackSide})));
-const panel=(x,y,z,w,h,k)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);envScene.add(m)};
-// The viewer stands at +z. Like a real person's head, that side stays dark (no light behind the viewer),
-// which gives the face-up stone its natural dark-and-bright pattern instead of a white blob in the table.
-const behindViewer=(x,z,y=0)=>z/Math.hypot(x,y,z)>.95; // a head blocks only a narrow cone (~18°)
-// a dome of many small soft boxes with dark gaps between them (like a jeweller's light box)
-[[78,6,1.3,3.2],[58,12,1.2,3],[38,16,1.1,2.6],[18,20,1,2.2],[-4,20,.9,1.4],[-30,12,1,.7]].forEach(([el,count,size,k],ring)=>{
- const e=el*Math.PI/180;
- for(let i=0;i<count;i++){const a=(i+(ring%2)*.5)/count*Math.PI*2,x=Math.cos(e)*Math.cos(a)*7,y=Math.sin(e)*7,z=Math.cos(e)*Math.sin(a)*7;
-  if(behindViewer(x,z,y))continue;panel(x,y,z,size,size*(el<45?1.8:1),k*(i%3?1:1.35))}
-});
-panel(0,7,0,1.2,1.2,3.5);
+// The viewer stands at +z. In the close-up viewer, like a real person's head, a narrow cone on that side
+// stays dark, which gives the face-up stone its natural dark-and-bright pattern. On the hand (camera
+// view, seen from further away) every ray leaves towards the viewer, so that version has no head cone.
+function makeEnv(withHead){
+ const s=new THREE.Scene();
+ s.add(new THREE.Mesh(new THREE.SphereGeometry(20,32,16),new THREE.MeshBasicMaterial({color:new THREE.Color(.06,.063,.068),side:THREE.BackSide})));
+ const panel=(x,y,z,w,h,k)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);s.add(m)};
+ const head=(x,z,y)=>withHead&&z/Math.hypot(x,y,z)>.95; // a head blocks only a narrow cone (~18°)
+ // a dome of many small soft boxes with dark gaps between them (like a jeweller's light box)
+ [[78,6,1.3,3.2],[58,12,1.2,3],[38,16,1.1,2.6],[18,20,1,2.2],[-4,20,.9,1.4],[-30,12,1,.7]].forEach(([el,count,size,k],ring)=>{
+  const e=el*Math.PI/180;
+  for(let i=0;i<count;i++){const a=(i+(ring%2)*.5)/count*Math.PI*2,x=Math.cos(e)*Math.cos(a)*7,y=Math.sin(e)*7,z=Math.cos(e)*Math.sin(a)*7;
+   if(head(x,z,y))continue;panel(x,y,z,size,size*(el<45?1.8:1),k*(i%3?1:1.35))}
+ });
+ panel(0,7,0,1.2,1.2,3.5);
+ if(!withHead)panel(0,0,7,1.6,1.6,3); // a soft light where the phone is
+ return s;
+}
+const envScene=makeEnv(true);
 new THREE.CubeCamera(.1,50,ENV_RT).update(renderer,envScene);
+const ENV_AR=new THREE.WebGLCubeRenderTarget(512,{type:THREE.HalfFloatType});
+new THREE.CubeCamera(.1,50,ENV_AR).update(renderer,makeEnv(false));
 const pmrem=new THREE.PMREMGenerator(renderer);
 const envPM=pmrem.fromScene(envScene,.04).texture;
 
@@ -545,14 +553,24 @@ $('copy').onclick=async()=>{const t=$('sumText').textContent+' — '+$('sumSize'
 const ar=$('ar'),vid=$('vid'),hint=$('arHint');
 let arOn=false,stream=null,facing='environment',landmarker=null,lastVT=-1,lastSeen=0,wantShot=false;
 const arScene=new THREE.Scene();arScene.environment=envPM;
-const arCam=new THREE.OrthographicCamera(0,1,0,-1,-5000,5000);arCam.position.z=2000;
+// a perspective camera lined up with the screen (1 unit = 1 screen pixel at depth 0), so the stone
+// gets real per-pixel light paths like in the viewer instead of one flat direction
+const arCam=new THREE.PerspectiveCamera(40,1,1,20000);
+// One Euro filter: smooths small jitter but follows fast movement without lag
+class OneEuro{constructor(minCut,beta){this.minCut=minCut;this.beta=beta;this.x=null;this.dx=0;this.t=0}
+ a(cut,dt){const tau=1/(2*Math.PI*cut);return 1/(1+tau/dt)}
+ reset(){this.x=null}
+ f(x,t){if(this.x===null){this.x=x;this.t=t;this.dx=0;return x}const dt=Math.max(.001,(t-this.t)/1000);this.t=t;
+  this.dx+=this.a(1,dt)*((x-this.x)/dt-this.dx);this.x+=this.a(this.minCut+this.beta*Math.abs(this.dx),dt)*(x-this.x);return this.x}}
+const fx=new OneEuro(1.4,.006),fy=new OneEuro(1.4,.006),fs=new OneEuro(.8,.25);
+let lumaT=0;const lumaC=document.createElement('canvas');lumaC.width=lumaC.height=16;const lumaX=lumaC.getContext('2d',{willReadFrequently:true});
 const anchor=new THREE.Group();arScene.add(anchor);anchor.visible=false;
 // an invisible finger: it hides the back of the band so the ring sits ON the finger, not over it
 const occluder=new THREE.Mesh(new THREE.CylinderGeometry(FINGER_D/2,FINGER_D/2,70,32),new THREE.MeshBasicMaterial({colorWrite:false}));
 occluder.rotation.x=Math.PI/2;occluder.renderOrder=-1;anchor.add(occluder);
 const sm={p:new THREE.Vector3(),s:1,q:new THREE.Quaternion(),init:false};
 
-function placeForAR(){pivot.position.set(0,-bandCenterY,0)}
+function placeForAR(){pivot.position.set(0,-bandCenterY,0);diamondUniforms.envMap.value=ENV_AR.texture}
 async function loadLandmarker(){
  if(landmarker)return landmarker;
  const {FilesetResolver,HandLandmarker}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
@@ -588,7 +606,7 @@ function closeAR(){
  arOn=false;ar.classList.remove('open');document.body.style.overflow='';
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
  stage.insertBefore(cv,stage.querySelector('.tools'));
- root.add(pivot);anchor.visible=false;sm.init=false;fit();resize();
+ root.add(pivot);anchor.visible=false;sm.init=false;diamondUniforms.envIntensity.value=1;diamondUniforms.envMap.value=ENV_RT.texture;metalMat.envMapIntensity=1.25;fit();resize();
 }
 $('tryon').onclick=openAR;$('arClose').onclick=closeAR;
 $('arFlip').onclick=async()=>{facing=facing==='environment'?'user':'environment';sm.init=false;try{await startCamera()}catch(e){hint.hidden=false;hint.textContent='Could not switch camera.'}};
@@ -601,26 +619,35 @@ function trackHand(now){
  const r=landmarker.detectForVideo(vid,now);
  if(!r.landmarks||!r.landmarks.length){if(now-lastSeen>350){anchor.visible=false;hint.hidden=false;hint.textContent='Hold your hand flat under the camera, back of the hand facing the phone, fingers spread a little.'}return}
  lastSeen=now;hint.hidden=true;
- applyHand(r.landmarks[0],r.worldLandmarks[0],!!vid.dataset.mirror,vid.videoWidth,vid.videoHeight);
+ applyHand(r.landmarks[0],r.worldLandmarks[0],!!vid.dataset.mirror,vid.videoWidth,vid.videoHeight,now);
+ // match the stone's brightness to the room the camera sees, so it doesn't look pasted on
+ if(now-lumaT>500){lumaT=now;try{lumaX.drawImage(vid,0,0,16,16);const d=lumaX.getImageData(0,0,16,16).data;let L=0;for(let i=0;i<d.length;i+=4)L+=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];L/=256*255;
+  diamondUniforms.envIntensity.value=THREE.MathUtils.clamp(.6+L*1.1,.65,1.45);metalMat.envMapIntensity=.8+L*1.2}catch(e){}}
 }
 // lm: 21 points in 0..1 image coordinates; wl: the same points in metres (MediaPipe hand model)
-function applyHand(lm,wl,mirror,vw,vh){
+function applyHand(lm,wl,mirror,vw,vh,now=performance.now()){
  const W=ar.clientWidth,H=ar.clientHeight,s=Math.max(W/vw,H/vh),ox=(W-vw*s)/2,oy=(H-vh*s)/2;
  const sp=i=>{let x=lm[i].x*vw*s+ox;if(mirror)x=W-x;return new THREE.Vector2(x,lm[i].y*vh*s+oy)};
  const wv=i=>new THREE.Vector3(wl[i].x*(mirror?-1:1),-wl[i].y,-wl[i].z);
  const p13=sp(13),p14=sp(14),p9=sp(9),p17=sp(17);
- const pos=p13.clone().lerp(p14,.35);
+ const pos=p13.clone().lerp(p14,.38); // on the lower part of the finger, where a ring sits
  const knuckle=(p13.distanceTo(p9)+p13.distanceTo(p17))/2; // knuckle spacing ≈ finger width
- const pxPerMm=knuckle*.92/FINGER_D;
- // orientation: finger direction from the hand's 3D points, stone facing out of the back of the hand
- let f=wv(14).sub(wv(13)).normalize();
+ const pxPerMm=knuckle*.9/FINGER_D;
+ // Orientation. The finger's direction ON SCREEN is very reliable, so it sets the main angle; the 3D
+ // estimates (finger tilt, hand roll) are noisier, so they only add a limited lean. This keeps the band
+ // wrapping across the finger instead of turning side-on.
+ const d2=new THREE.Vector2(p14.x-p13.x,-(p14.y-p13.y)).normalize();
+ const tilt=THREE.MathUtils.clamp(wv(14).sub(wv(13)).normalize().z*.6,-.28,.28),k=Math.sqrt(1-tilt*tilt);
+ const zA=new THREE.Vector3(d2.x*k,d2.y*k,tilt).normalize();               // along the finger
+ const toCam=new THREE.Vector3(0,0,1),y0=toCam.sub(zA.clone().multiplyScalar(zA.z)).normalize(); // stone towards the camera
  let n=new THREE.Vector3().crossVectors(wv(5).sub(wv(0)),wv(17).sub(wv(0))).normalize();if(n.z<0)n.negate();
- const z=f.sub(n.clone().multiplyScalar(f.dot(n))).normalize(),x=new THREE.Vector3().crossVectors(n,z);
- const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,n,z));
- const P=new THREE.Vector3(pos.x,-pos.y,0);
- if(!sm.init){sm.p.copy(P);sm.s=pxPerMm;sm.q.copy(q);sm.init=true}
- else{sm.p.lerp(P,.55);sm.s+=(pxPerMm-sm.s)*.35;sm.q.slerp(q,.45)}
- anchor.position.copy(sm.p);anchor.scale.setScalar(sm.s);anchor.quaternion.copy(sm.q);anchor.visible=true;
+ n.sub(zA.clone().multiplyScalar(n.dot(zA))).normalize();
+ let roll=Math.atan2(new THREE.Vector3().crossVectors(y0,n).dot(zA),y0.dot(n));roll=THREE.MathUtils.clamp(roll*.5,-.22,.22);
+ const yA=y0.applyAxisAngle(zA,roll),xA=new THREE.Vector3().crossVectors(yA,zA);
+ const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA,yA,zA));
+ if(!sm.init){fx.reset();fy.reset();fs.reset();sm.q.copy(q);sm.init=true}
+ else{const ang=sm.q.angleTo(q);sm.q.slerp(q,THREE.MathUtils.clamp(ang/.5,.2,.85))}
+ anchor.position.set(fx.f(pos.x,now),-fy.f(pos.y,now),0);anchor.scale.setScalar(fs.f(pxPerMm,now));anchor.quaternion.copy(sm.q);anchor.visible=true;
 }
 function takePhoto(){
  const W=cv.width,H=cv.height,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
@@ -639,7 +666,9 @@ function resize(){
  const el=arOn?ar:stage,r=el.getBoundingClientRect();
  renderer.setSize(r.width,r.height,false);
  cam.aspect=r.width/r.height;cam.updateProjectionMatrix();
- arCam.left=0;arCam.right=r.width;arCam.top=0;arCam.bottom=-r.height;arCam.updateProjectionMatrix();
+ const camD=r.height/2/Math.tan(THREE.MathUtils.degToRad(arCam.fov/2));
+ arCam.aspect=r.width/r.height;arCam.near=camD*.2;arCam.far=camD*4;arCam.updateProjectionMatrix();
+ arCam.position.set(r.width/2,-r.height/2,camD);arCam.lookAt(r.width/2,-r.height/2,0);
 }
 new ResizeObserver(resize).observe(stage);addEventListener('resize',resize);resize();
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;if(reduce){auto=false;$('spin').classList.remove('on')}
