@@ -16,11 +16,11 @@ Buying a diamond is one of the largest purchases most people make, and the langu
 - **Try it on your hand.** Tap *Try it on your hand*, allow the camera, and hold your hand under the phone with the back of your hand towards it. Hand tracking (Google MediaPipe) finds your ring finger and the ring sits on it at real scale, follows your hand, and the back of the band hides behind your finger. *Take photo* saves or shares the picture. The camera image never leaves your phone.
 - **Real millimetre scale.** The stone, prongs and band are modelled in real sizes (a 1 ct round is about 6.5 mm on a size-7 band), so what you see on your finger is what you'd get.
 - **Big diamond in the centre.** Drag or scroll to turn it, pinch to zoom, and switch between top and side views.
-- **Two arrows to change the shape:** Round, Princess, Oval, Emerald, Cushion, Pear, Heart and Marquise (the arrow keys work too). Elongated shapes even show the darker "bow-tie" real ovals and marquises have.
+- **Two arrows to change the shape:** Round, Cushion, Princess, Asscher, Heart, Pear, Radiant, Emerald, Oval and Marquise (the arrow keys work too). Emerald and Asscher are true **step cuts**, with long parallel facets that give the "hall of mirrors" look, not a stretched brilliant. Elongated brilliants even show the darker "bow-tie" real ovals and marquises have.
 - **Carat:** a slider that shows the stone's approximate size in millimetres.
 - **Colour, D to M, plus fancy colours:** body colour builds up along the light's path inside the stone, so lower grades and bigger stones look warmer, as in real life. Fancy yellow, pink, blue, green and champagne are included.
-- **Clarity, FL to I1:** lower grades show more inclusions inside the stone.
-- **Inclusion type:** pinpoint, crystal, feather, cloud or needle, each drawn its own way. They're shown larger than life so the difference between grades is visible.
+- **Clarity, FL to I1:** FL and IF are clean; from VVS down, inclusions appear and grow in number and size. They sit *inside* the crystal and are found by the ray tracer, so you see them through the facets and reflected in them, exactly like a real stone. Step cuts show inclusions more than brilliants, as in real life.
+- **Inclusion type:** pinpoint, crystal, feather, cloud or needle, each drawn its own way. They're shown larger than life so the difference between grades is visible on a screen.
 - **Wear it as:** loose, ring, pendant or earrings, in platinum, yellow gold or rose gold.
 - **Copy my diamond:** a one-line summary a customer can send to a jeweller to compare like for like.
 
@@ -47,5 +47,6 @@ Then open http://localhost:5520.
 - Sizes are typical for well-cut stones. Real stones vary with cut proportions.
 - Natural and lab-grown diamonds look identical, to the eye and in this tool. Only a lab report (IGI, GIA) tells them apart, so always ask for the report and check that its number matches the laser inscription on the stone's girdle.
 - Try-on needs a phone or laptop camera and an https page (the live link is). The ring size shown is a guide, not a fitting.
-- Princess and emerald cuts currently use a brilliant facet pattern stretched to their outline; their true chevron and step-cut patterns are next.
+- Princess, cushion, radiant, heart, pear, oval and marquise use the 57-facet brilliant plan fitted to their outline. The princess's true chevron pavilion is next.
+- No prices yet: they will come only from a real, licensed data source.
 - Prices are deliberately not shown. Any price guide will use real market data, not made-up numbers.

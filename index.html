@@ -162,13 +162,18 @@ import {MeshBVH, MeshBVHUniformStruct, shaderStructs, shaderIntersectFunction} f
 /* ================= data ================= */
 const SHAPES=[
  {id:'round',name:'Round brilliant',mm:[6.5,6.5]},
+ {id:'cushion',name:'Cushion',mm:[6.0,5.6]},
  {id:'princess',name:'Princess',mm:[5.5,5.5]},
- {id:'oval',name:'Oval',mm:[7.7,5.7]},
- {id:'emerald',name:'Emerald',mm:[7.0,5.0]},
- {id:'cushion',name:'Cushion',mm:[6.0,5.5]},
+ {id:'asscher',name:'Asscher (square emerald)',mm:[5.5,5.5]},
+ {id:'heart',name:'Heart',mm:[6.5,6.5]},
  {id:'pear',name:'Pear',mm:[8.5,5.5]},
- {id:'heart',name:'Heart',mm:[6.8,6.8]},
+ {id:'radiant',name:'Radiant',mm:[6.5,5.0]},
+ {id:'emerald',name:'Emerald',mm:[7.0,5.0]},
+ {id:'oval',name:'Oval',mm:[7.7,5.7]},
  {id:'marquise',name:'Marquise',mm:[10,5]}];
+// cut-cornered rectangles: half-length a, half-width b, corner cut c (outline spans -1..1 along its length)
+const OCT={emerald:{a:1,b:.714,c:.17},asscher:{a:1,b:1,c:.3},radiant:{a:1,b:.77,c:.2}};
+const octPts=({a,b,c})=>[[a,b-c],[a-c,b],[-(a-c),b],[-a,b-c],[-a,-(b-c)],[-(a-c),-b],[a-c,-b],[a,-(b-c)]];
 // absorption per millimetre of light path (red, green, blue). Longer paths = deeper colour, as in a real stone.
 const warm=g=>{const k=.075*Math.pow(g/9,1.4);return[k*.06,k*.32,k]};
 const COLORS=[
@@ -193,12 +198,13 @@ const WEAR=['Loose','Ring','Pendant','Earrings'];
 const METALS=[['Platinum','#e5e4e2'],['Yellow gold','#e6be5a'],['Rose gold','#e8a98c']];
 
 let st={shape:0,ct:1,col:3,cla:4,inc:1,wear:1,metal:0};
-try{Object.assign(st,JSON.parse(localStorage.getItem('dtool.v3')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('dtool.v3',JSON.stringify(st))}catch(e){}};
+try{Object.assign(st,JSON.parse(localStorage.getItem('dtool.v4')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('dtool.v4',JSON.stringify(st))}catch(e){}};
 const $=id=>document.getElementById(id);
 
 /* ================= shape outlines ================= */
 function outline(id,n){
+ if(OCT[id])return octPts(OCT[id]);
  const P=[];
  for(let i=0;i<n;i++){
   const t=i/n*Math.PI*2,c=Math.cos(t),s=Math.sin(t),ac=Math.abs(c),as=Math.abs(s);
@@ -207,7 +213,6 @@ function outline(id,n){
   else if(id==='oval')r=1/Math.sqrt(c*c+(s/.74)**2);
   else if(id==='cushion')r=1/Math.pow(ac**4+(as/.92)**4,.25);
   else if(id==='princess')r=Math.min(1/Math.max(ac,1e-6),1/Math.max(as,1e-6));
-  else if(id==='emerald')r=Math.min(1/Math.max(ac,1e-6),.71/Math.max(as,1e-6),1.5/(ac+as/.71));
   if(r!==undefined){x=r*c;z=r*s}
   else if(id==='marquise'){x=c;z=.5*s*as}
   else if(id==='pear'){if(c<=0){x=-.38+.62*c;z=.62*s}else{x=-.38+1.38*c;z=.62*s*((1-c)+c*as)}}
@@ -251,24 +256,54 @@ function buildBrilliant(id){
   tri(Gb[g(i*SUB)],L[i],bot);tri(Gb[g(i*SUB)],bot,L[p]);          // pavilion main (kite)
  }
  for(let k=0;k<N;k++){tri(Gt[k],Gt[g(k+1)],Gb[k]);tri(Gt[g(k+1)],Gb[g(k+1)],Gb[k])} // girdle
- const C=new THREE.Vector3(0,(hc+cul)/2,0),pos=[],nor=[],e1=new THREE.Vector3(),e2=new THREE.Vector3(),n=new THREE.Vector3(),m=new THREE.Vector3();
+ return {geo:makeGeo(tris,new THREE.Vector3(0,(hc+cul)/2,0)),R,hc,cul,gt};
+}
+// triangles -> flat-shaded geometry, every face turned outward
+function makeGeo(tris,C){
+ const pos=[],nor=[],e1=new THREE.Vector3(),e2=new THREE.Vector3(),n=new THREE.Vector3(),m=new THREE.Vector3();
  for(let [a,b,c] of tris){
-  e1.subVectors(b,a);e2.subVectors(c,a);n.crossVectors(e1,e2);m.copy(a).add(b).add(c).divideScalar(3).sub(C);
+  e1.subVectors(b,a);e2.subVectors(c,a);n.crossVectors(e1,e2);if(n.lengthSq()<1e-12)continue; // skip collapsed faces
+  m.copy(a).add(b).add(c).divideScalar(3).sub(C);
   if(n.dot(m)<0){[b,c]=[c,b];n.negate()}
   n.normalize();for(const v of [a,b,c]){pos.push(v.x,v.y,v.z);nor.push(n.x,n.y,n.z)}
  }
  const geo=new THREE.BufferGeometry();
  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
  geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
- return {geo,R,hc,cul,gt,tp};
+ return geo;
+}
+
+/* ================= step cuts (emerald, asscher) =================
+   Long flat facets in steps, like a staircase, parallel to the outline: 3 steps on the crown,
+   3-4 on the pavilion ending in a keel line (emerald) or a point (asscher). This is what gives
+   step cuts their "hall of mirrors" look instead of a brilliant's sparkle. Each step: [inset, angle°]. */
+const STEP={
+ emerald:{crown:[[.08,42],[.16,34],[.25,25]],pav:[[.2,55],[.42,47],[.714,40]]},
+ asscher:{crown:[[.1,42],[.2,34],[.32,26]],pav:[[.25,55],[.5,48],[.75,42],[1,38]]}};
+function buildStep(id){
+ const base=OCT[id],p=STEP[id],gt=.025,R=polar(id),rad=Math.PI/180;
+ const inset=d=>{const a=Math.max(0,base.a-d),b=Math.max(0,base.b-d);return{a,b,c:Math.max(0,Math.min(base.c-d*(2-Math.SQRT2),a,b))}};
+ const ring=(o,y)=>octPts(o).map(([x,z])=>new THREE.Vector3(x,y,z));
+ const crown=[ring(base,0)];let y=0,prev=0;
+ for(const[d,ang]of p.crown){y+=(d-prev)*Math.tan(ang*rad);prev=d;crown.push(ring(inset(d),y))}
+ const hc=y;
+ const pav=[ring(base,-gt)];y=-gt;prev=0;
+ for(const[d,ang]of p.pav){y-=(d-prev)*Math.tan(ang*rad);prev=d;pav.push(ring(inset(d),y))}
+ const cul=y,tris=[],join=(A,B)=>{for(let i=0;i<8;i++){const j=(i+1)%8;tris.push([A[i],A[j],B[i]],[A[j],B[j],B[i]])}};
+ for(let k=0;k<crown.length-1;k++)join(crown[k],crown[k+1]);
+ for(let k=0;k<pav.length-1;k++)join(pav[k],pav[k+1]);
+ join(crown[0],pav[0]); // girdle
+ const top=new THREE.Vector3(0,hc,0),T=crown[crown.length-1];for(let i=0;i<8;i++)tris.push([top,T[i],T[(i+1)%8]]); // table
+ return {geo:makeGeo(tris,new THREE.Vector3(0,(hc+cul)/2,0)),R,hc,cul,gt};
 }
 
 /* ================= ray-traced diamond material ================= */
 const ENV_RT=new THREE.WebGLCubeRenderTarget(512,{type:THREE.HalfFloatType});
 const diamondUniforms={
  envMap:{value:ENV_RT.texture},bvh:{value:new MeshBVHUniformStruct()},bounces:{value:6},
- ior:{value:2.418},aberration:{value:.011},absorb:{value:new THREE.Vector3()},mmScale:{value:3.25},
- uWorld:{value:new THREE.Matrix4()},uWorldInv:{value:new THREE.Matrix4()},envIntensity:{value:1}};
+ ior:{value:2.418},aberration:{value:.0065},absorb:{value:new THREE.Vector3()},mmScale:{value:3.25},
+ uWorld:{value:new THREE.Matrix4()},uWorldInv:{value:new THREE.Matrix4()},envIntensity:{value:1},
+ incPos:{value:Array.from({length:48},()=>new THREE.Vector4())},incCol:{value:Array.from({length:48},()=>new THREE.Vector4())},incCount:{value:0}};
 const diamondMat=new THREE.ShaderMaterial({
  uniforms:diamondUniforms,
  vertexShader:`
@@ -282,8 +317,22 @@ const diamondMat=new THREE.ShaderMaterial({
   uniform samplerCube envMap; uniform BVH bvh; uniform int bounces; uniform float ior; uniform float aberration;
   uniform vec3 absorb; uniform float mmScale; uniform mat4 uWorld; uniform mat4 uWorldInv; uniform float envIntensity;
   varying vec3 vWorldPosition; varying vec3 vWorldNormal;
+  // inclusions: small bodies inside the stone (xyz = centre in stone space, w = radius).
+  // incCol.rgb = how much light gets through at the centre (dark crystals), incCol.a = white glow (feathers, clouds)
+  #define MAX_INC 48
+  uniform vec4 incPos[MAX_INC]; uniform vec4 incCol[MAX_INC]; uniform int incCount;
+  void inclusions(vec3 ro,vec3 dir,float d,inout vec3 mul,inout float glow){
+   for(int k=0;k<MAX_INC;k++){
+    if(k>=incCount)break;
+    vec3 oc=ro-incPos[k].xyz; float r=incPos[k].w, b=dot(oc,dir), h=b*b-dot(oc,oc)+r*r;
+    if(h<=0.)continue;
+    float t=-b-sqrt(h); if(t<0.||t>d)continue;
+    float cov=smoothstep(0.,.45,sqrt(h)/r); // slightly soft edges
+    mul*=mix(vec3(1.),incCol[k].rgb,cov); glow+=incCol[k].a*cov;
+   }
+  }
   // follow light into the stone, bounce it off the facets inside, and return the direction it leaves in
-  vec3 trace(vec3 rd,vec3 n,float eta,out float dist){
+  vec3 trace(vec3 rd,vec3 n,float eta,out float dist,bool withInc,inout vec3 mul,inout float glow){
    vec3 dir=refract(rd,n,1./eta);
    vec3 ro=(uWorldInv*vec4(vWorldPosition,1.)).xyz;
    dir=normalize((uWorldInv*vec4(dir,0.)).xyz);
@@ -293,6 +342,7 @@ const diamondMat=new THREE.ShaderMaterial({
     uvec4 fi=uvec4(0u); vec3 fn=vec3(0.,0.,1.); vec3 bc=vec3(0.); float side=1.; float d=0.;
     bool hit=bvhIntersectFirstHit(bvh,ro,dir,fi,fn,bc,side,d);
     if(!hit)break;
+    if(withInc&&incCount>0)inclusions(ro,dir,d,mul,glow);
     dist+=d; vec3 hp=ro+dir*d;
     vec3 nn=normalize(fn); if(dot(nn,dir)>0.)nn=-nn;
     vec3 t=refract(dir,nn,eta);
@@ -305,10 +355,11 @@ const diamondMat=new THREE.ShaderMaterial({
    vec3 n=normalize(vWorldNormal);
    vec3 rd=isOrthographic?normalize(-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])):normalize(vWorldPosition-cameraPosition);
    if(dot(n,rd)>0.)n=-n;
-   float dR,dG,dB; vec3 col;
-   col.r=textureCube(envMap,trace(rd,n,ior*(1.-aberration),dR)).r*exp(-absorb.r*dR*mmScale);
-   col.g=textureCube(envMap,trace(rd,n,ior,dG)).g*exp(-absorb.g*dG*mmScale);
-   col.b=textureCube(envMap,trace(rd,n,ior*(1.+aberration),dB)).b*exp(-absorb.b*dB*mmScale);
+   float dR,dG,dB; vec3 col; vec3 mul=vec3(1.),m0=vec3(1.); float glow=0.,g0=0.;
+   col.g=textureCube(envMap,trace(rd,n,ior,dG,true,mul,glow)).g*exp(-absorb.g*dG*mmScale);
+   col.r=textureCube(envMap,trace(rd,n,ior*(1.-aberration),dR,false,m0,g0)).r*exp(-absorb.r*dR*mmScale);
+   col.b=textureCube(envMap,trace(rd,n,ior*(1.+aberration),dB,false,m0,g0)).b*exp(-absorb.b*dB*mmScale);
+   col=col*mul+vec3(min(glow,.5));
    float F0=.172, c=clamp(dot(-rd,n),0.,1.), fr=F0+(1.-F0)*pow(1.-c,5.);
    vec3 refl=textureCube(envMap,reflect(rd,n)).rgb;
    gl_FragColor=vec4(mix(col,refl,fr)*envIntensity,1.);
@@ -326,7 +377,9 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
 
 // Jeweller's lighting: a dark room with large soft boxes overhead and tall strip lights around.
 // Diamonds need dark AND bright around them: the contrast between facets is what reads as sparkle.
-const envScene=new THREE.Scene();envScene.background=new THREE.Color(0x030304);
+// a soft grey studio (not a black void), so the "dark" facets read as glassy grey like real photographs
+const envScene=new THREE.Scene();
+envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20,32,16),new THREE.MeshBasicMaterial({color:new THREE.Color(.06,.063,.068),side:THREE.BackSide})));
 const panel=(x,y,z,w,h,k)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);envScene.add(m)};
 // The viewer stands at +z. Like a real person's head, that side stays dark (no light behind the viewer),
 // which gives the face-up stone its natural dark-and-bright pattern instead of a white blob in the table.
@@ -351,8 +404,6 @@ const pivot=new THREE.Group();root.add(pivot);
 const gem=new THREE.Group();pivot.add(gem);
 const setting=new THREE.Group();pivot.add(setting);
 const metalMat=new THREE.MeshStandardMaterial({metalness:1,roughness:.13,envMapIntensity:1.25});
-const darkInc=new THREE.MeshBasicMaterial({color:0x101014,transparent:true,opacity:.8,depthTest:false});
-const whiteInc=new THREE.MeshBasicMaterial({color:0xf2f4ff,transparent:true,opacity:.55,depthTest:false,side:THREE.DoubleSide});
 
 /* ================= build the stone ================= */
 let cur=null,stoneMesh=null;
@@ -362,24 +413,34 @@ function gemScale(){return stoneMM()[0]/2} // mm per model unit (outlines span a
 function rebuildGem(){
  while(gem.children.length)gem.remove(gem.children[0]);
  if(cur)cur.geo.dispose();
- const sh=SHAPES[st.shape];cur=buildBrilliant(sh.id);
+ const sh=SHAPES[st.shape];cur=STEP[sh.id]?buildStep(sh.id):buildBrilliant(sh.id);
  const bvh=new MeshBVH(cur.geo,{maxLeafTris:3});
  diamondUniforms.bvh.value.updateFrom(bvh);
  stoneMesh=new THREE.Mesh(cur.geo,diamondMat);
  stoneMesh.onBeforeRender=()=>{diamondUniforms.uWorld.value.copy(stoneMesh.matrixWorld);diamondUniforms.uWorldInv.value.copy(stoneMesh.matrixWorld).invert()};
  gem.add(stoneMesh);
- const R=rnd(7+st.shape*31+st.cla*7),count=CLAR[st.cla][1],k=.8+st.cla*.12,type=INCS[st.inc][0];
- for(let i=0;i<count;i++){
-  const th=R()*Math.PI*2,y=-.06-R()*.38,fmax=1-(-y-cur.gt)/cur.tp,f=R()*.62*fmax,r=cur.R(th)*f;
-  let m;
-  if(type==='Pinpoint')m=new THREE.Mesh(new THREE.SphereGeometry(.016*k,8,6),darkInc);
-  else if(type==='Crystal')m=new THREE.Mesh(new THREE.OctahedronGeometry(.04*k),darkInc);
-  else if(type==='Feather')m=new THREE.Mesh(new THREE.PlaneGeometry(.15*k,.055*k),whiteInc);
-  else if(type==='Needle')m=new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,.2*k,5),whiteInc);
-  else{m=new THREE.Group();for(let j=0;j<10;j++){const d=new THREE.Mesh(new THREE.SphereGeometry(.011*k,6,4),whiteInc);d.position.set((R()-.5)*.11*k,(R()-.5)*.05*k,(R()-.5)*.11*k);d.renderOrder=5;m.add(d)}}
-  m.position.set(Math.cos(th)*r,y,Math.sin(th)*r);m.rotation.set(R()*6,R()*6,R()*6);m.renderOrder=5;gem.add(m);
- }
+ buildInclusions();
  applyColor();rebuildSetting();
+}
+/* Inclusions live inside the stone and are found by the ray tracer, so you see them through the facets,
+   and sometimes reflected several times, like in a real stone. More and bigger as clarity drops.
+   Drawn larger than life so the difference between grades is visible on a screen. */
+function buildInclusions(){
+ const R=rnd(7+st.shape*31+st.cla*7+st.inc*101),count=CLAR[st.cla][1],k=.4+st.cla*.14,type=INCS[st.inc][0];
+ const P=diamondUniforms.incPos.value,C=diamondUniforms.incCol.value,depth=-cur.cul;let n=0;
+ const put=(x,y,z,r,t,glow)=>{if(n>=48)return;P[n].set(x,y,z,r);C[n].set(t[0],t[1],t[2],glow);n++};
+ for(let i=0;i<count&&n<48;i++){
+  // somewhere inside: below the table, inside the pavilion cone
+  // mostly just under the table, where a buyer looks; a few further out
+  const th=R()*Math.PI*2,y=-.04-R()*depth*.38,fmax=1-(-y)/depth,f=(i%3?R()*.5:.35+R()*.3)*fmax,r=cur.R(th)*f;
+  const x=Math.cos(th)*r,z=Math.sin(th)*r;
+  if(type==='Pinpoint')put(x,y,z,.032*k,[.1,.1,.12],0);
+  else if(type==='Crystal'){put(x,y,z,.065*k,[.02,.02,.03],0);if(R()<.4)put(x+.055*k,y+.012,z,.038*k,[.05,.05,.06],0)}
+  else if(type==='Feather'){const a=R()*6.28;for(let j=0;j<4;j++)put(x+Math.cos(a)*j*.05*k,y+(R()-.5)*.015,z+Math.sin(a)*j*.05*k,.045*k,[.82,.84,.86],.12)}
+  else if(type==='Cloud'){for(let j=0;j<6;j++)put(x+(R()-.5)*.12*k,y+(R()-.5)*.04*k,z+(R()-.5)*.12*k,.026*k,[.78,.79,.8],.09)}
+  else{const a=R()*6.28;for(let j=0;j<6;j++)put(x+Math.cos(a)*j*.045*k,y-j*.008,z+Math.sin(a)*j*.045*k,.017*k,[.15,.15,.17],.04)}
+ }
+ diamondUniforms.incCount.value=n;
 }
 function applyColor(){const a=COLORS[st.col][3];diamondUniforms.absorb.value.set(a[0],a[1],a[2])}
 
