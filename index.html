@@ -659,7 +659,7 @@ let palmScore=0,palmSide=false;
 function isPalm(lm,label){
  if(!label)return false;
  const ax=lm[5].x-lm[0].x,ay=lm[5].y-lm[0].y,bx=lm[17].x-lm[0].x,by=lm[17].y-lm[0].y,cr=ax*by-ay*bx;
- const right=label==="Left",palm=right?cr>0:cr<0; // confirmed on a real phone: back of hand = stone on top
+ const right=label==="Left",palm=right?cr>0:cr<0; // sign set from a real-phone test (the first guess was reversed)
  palmScore=Math.max(-6,Math.min(6,palmScore+(palm?1:-1)));
  if(palmScore>2)palmSide=true;else if(palmScore<-2)palmSide=false;
  return palmSide;
