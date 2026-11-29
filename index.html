@@ -121,8 +121,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
       <p class="desc" id="claDesc"></p>
     </div>
     <div class="box">
-      <h2>Inclusion type <em id="incVal">Crystal</em></h2>
+      <h2>Inclusions <em id="incVal">Crystal</em></h2>
       <div class="row" id="incs"></div>
+      <p class="note" style="margin-top:8px">Set to what's typical for the clarity grade. Tap to add or remove types.</p>
       <p class="desc" id="incDesc"></p>
     </div>
     <div class="box">
@@ -197,7 +198,9 @@ const INCS=[['Pinpoint','Tiny dots of mineral — the most common and least noti
 const WEAR=['Loose','Ring','Pendant','Earrings'];
 const METALS=[['Platinum','#e5e4e2'],['Yellow gold','#e6be5a'],['Rose gold','#e8a98c']];
 
-let st={shape:0,ct:1,col:3,cla:4,inc:1,wear:1,metal:0};
+// what a grader typically finds at each clarity (indexes into INCS: 0 pinpoint, 1 crystal, 2 feather, 3 cloud, 4 needle)
+const TYPICAL=[[],[],[0],[0,4],[1,0],[1,0,2],[1,2,3],[1,2,3,4],[1,2,3,0,4]];
+let st={shape:0,ct:1,col:3,cla:4,incs:[1,0],wear:1,metal:0};
 try{Object.assign(st,JSON.parse(localStorage.getItem('dtool.v4')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('dtool.v4',JSON.stringify(st))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -303,7 +306,8 @@ const diamondUniforms={
  envMap:{value:ENV_RT.texture},bvh:{value:new MeshBVHUniformStruct()},bounces:{value:6},
  ior:{value:2.418},aberration:{value:.0065},absorb:{value:new THREE.Vector3()},mmScale:{value:3.25},
  uWorld:{value:new THREE.Matrix4()},uWorldInv:{value:new THREE.Matrix4()},envIntensity:{value:1},
- incPos:{value:Array.from({length:48},()=>new THREE.Vector4())},incCol:{value:Array.from({length:48},()=>new THREE.Vector4())},incCount:{value:0}};
+ incPos:{value:Array.from({length:48},()=>new THREE.Vector4())},incCol:{value:Array.from({length:48},()=>new THREE.Vector4())},
+ incN:{value:Array.from({length:48},()=>new THREE.Vector4())},incCount:{value:0}};
 const diamondMat=new THREE.ShaderMaterial({
  uniforms:diamondUniforms,
  vertexShader:`
@@ -320,11 +324,23 @@ const diamondMat=new THREE.ShaderMaterial({
   // inclusions: small bodies inside the stone (xyz = centre in stone space, w = radius).
   // incCol.rgb = how much light gets through at the centre (dark crystals), incCol.a = white glow (feathers, clouds)
   #define MAX_INC 48
-  uniform vec4 incPos[MAX_INC]; uniform vec4 incCol[MAX_INC]; uniform int incCount;
+  // incN.w = 1 for a feather: a thin flat crack (a disc with a ragged edge, normal incN.xyz) instead of a body
+  uniform vec4 incPos[MAX_INC]; uniform vec4 incCol[MAX_INC]; uniform vec4 incN[MAX_INC]; uniform int incCount;
   void inclusions(vec3 ro,vec3 dir,float d,inout vec3 mul,inout float glow){
    for(int k=0;k<MAX_INC;k++){
     if(k>=incCount)break;
-    vec3 oc=ro-incPos[k].xyz; float r=incPos[k].w, b=dot(oc,dir), h=b*b-dot(oc,oc)+r*r;
+    float r=incPos[k].w;
+    if(incN[k].w>.5){
+     vec3 nn=incN[k].xyz; float den=dot(dir,nn); if(abs(den)<1e-4)continue;
+     float t=dot(incPos[k].xyz-ro,nn)/den; if(t<0.||t>d)continue;
+     vec3 p=ro+dir*t-incPos[k].xyz; float rr=length(p)/r;
+     vec3 u=normalize(cross(nn,abs(nn.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.)));
+     float ang=atan(dot(p,cross(nn,u)),dot(p,u)),edge=.72+.2*sin(ang*3.+r*57.)+.08*sin(ang*7.);
+     if(rr>edge)continue;
+     float cov=(1.-smoothstep(edge*.45,edge,rr))*(.55+.45*abs(sin(rr*9.+ang*2.))); // wispy, layered
+     mul*=mix(vec3(1.),incCol[k].rgb,cov); glow+=incCol[k].a*cov; continue;
+    }
+    vec3 oc=ro-incPos[k].xyz; float b=dot(oc,dir), h=b*b-dot(oc,oc)+r*r;
     if(h<=0.)continue;
     float t=-b-sqrt(h); if(t<0.||t>d)continue;
     float cov=smoothstep(0.,.45,sqrt(h)/r); // slightly soft edges
@@ -342,7 +358,7 @@ const diamondMat=new THREE.ShaderMaterial({
     uvec4 fi=uvec4(0u); vec3 fn=vec3(0.,0.,1.); vec3 bc=vec3(0.); float side=1.; float d=0.;
     bool hit=bvhIntersectFirstHit(bvh,ro,dir,fi,fn,bc,side,d);
     if(!hit)break;
-    if(withInc&&incCount>0)inclusions(ro,dir,d,mul,glow);
+    if(withInc&&incCount>0&&i<2)inclusions(ro,dir,d,mul,glow); // seen directly and in one reflection
     dist+=d; vec3 hp=ro+dir*d;
     vec3 nn=normalize(fn); if(dot(nn,dir)>0.)nn=-nn;
     vec3 t=refract(dir,nn,eta);
@@ -430,23 +446,24 @@ function rebuildGem(){
  buildInclusions();
  applyColor();rebuildSetting();
 }
-/* Inclusions live inside the stone and are found by the ray tracer, so you see them through the facets,
-   and sometimes reflected several times, like in a real stone. More and bigger as clarity drops.
-   Drawn larger than life so the difference between grades is visible on a screen. */
+/* Inclusions live inside the stone and are found by the ray tracer, so you see them through the facets
+   (and once in a reflection), like in a real stone. A real stone usually has a mix of types; the count and
+   size grow as clarity drops. Drawn larger than life so the difference between grades is visible on a screen. */
 function buildInclusions(){
- const R=rnd(7+st.shape*31+st.cla*7+st.inc*101),count=CLAR[st.cla][1],k=.4+st.cla*.14,type=INCS[st.inc][0];
- const P=diamondUniforms.incPos.value,C=diamondUniforms.incCol.value,depth=-cur.cul;let n=0;
- const put=(x,y,z,r,t,glow)=>{if(n>=48)return;P[n].set(x,y,z,r);C[n].set(t[0],t[1],t[2],glow);n++};
+ const types=(st.incs||[]).filter(t=>t>=0&&t<INCS.length);
+ const R=rnd(7+st.shape*31+st.cla*7+types.join('').length*101),count=types.length?CLAR[st.cla][1]:0,k=.4+st.cla*.14;
+ const P=diamondUniforms.incPos.value,C=diamondUniforms.incCol.value,N=diamondUniforms.incN.value,depth=-cur.cul;let n=0;
+ const put=(x,y,z,r,t,glow,nrm)=>{if(n>=48)return;P[n].set(x,y,z,r);C[n].set(t[0],t[1],t[2],glow);nrm?N[n].set(nrm.x,nrm.y,nrm.z,1):N[n].set(0,1,0,0);n++};
  for(let i=0;i<count&&n<48;i++){
-  // somewhere inside: below the table, inside the pavilion cone
+  const type=INCS[types[i%types.length]][0];
   // mostly just under the table, where a buyer looks; a few further out
   const th=R()*Math.PI*2,y=-.04-R()*depth*.38,fmax=1-(-y)/depth,f=(i%3?R()*.5:.35+R()*.3)*fmax,r=cur.R(th)*f;
   const x=Math.cos(th)*r,z=Math.sin(th)*r;
-  if(type==='Pinpoint')put(x,y,z,.032*k,[.1,.1,.12],0);
-  else if(type==='Crystal'){put(x,y,z,.065*k,[.02,.02,.03],0);if(R()<.4)put(x+.055*k,y+.012,z,.038*k,[.05,.05,.06],0)}
-  else if(type==='Feather'){const a=R()*6.28;for(let j=0;j<4;j++)put(x+Math.cos(a)*j*.05*k,y+(R()-.5)*.015,z+Math.sin(a)*j*.05*k,.045*k,[.82,.84,.86],.12)}
-  else if(type==='Cloud'){for(let j=0;j<6;j++)put(x+(R()-.5)*.12*k,y+(R()-.5)*.04*k,z+(R()-.5)*.12*k,.026*k,[.78,.79,.8],.09)}
-  else{const a=R()*6.28;for(let j=0;j<6;j++)put(x+Math.cos(a)*j*.045*k,y-j*.008,z+Math.sin(a)*j*.045*k,.017*k,[.15,.15,.17],.04)}
+  if(type==='Pinpoint')put(x,y,z,.03*k,[.12,.12,.14],0);
+  else if(type==='Crystal'){put(x,y,z,.06*k,[.03,.03,.04],0);if(R()<.35)put(x+.05*k,y+.012,z,.035*k,[.06,.06,.07],0)}
+  else if(type==='Feather')put(x,y,z,.11*k,[.86,.87,.89],.16,new THREE.Vector3(R()-.5,R()*.6,R()-.5).normalize()); // a thin flat crack
+  else if(type==='Cloud'){for(let j=0;j<5;j++)put(x+(R()-.5)*.1*k,y+(R()-.5)*.035*k,z+(R()-.5)*.1*k,.022*k,[.8,.81,.82],.06)}
+  else{const a=R()*6.28;for(let j=0;j<5;j++)put(x+Math.cos(a)*j*.04*k,y-j*.007,z+Math.sin(a)*j*.04*k,.014*k,[.18,.18,.2],.03)}
  }
  diamondUniforms.incCount.value=n;
 }
@@ -471,8 +488,8 @@ function buildSetting(){
   const ball=new THREE.Mesh(new THREE.SphereGeometry(pr*1.25,14,10),metalMat);ball.position.copy(tip);setting.add(ball)});
  const basket=new THREE.Mesh(new THREE.TorusGeometry(Math.max(.9,s*.45),pr*.8,10,48),metalMat);basket.rotation.x=Math.PI/2;basket.position.y=culY*.55;setting.add(basket);
  if(w==='Ring'){
-  const tube=.95,Rb=FINGER_D/2+tube;bandCenterY=baseY-Rb+tube*.6;
-  const band=new THREE.Mesh(new THREE.TorusGeometry(Rb,tube,24,160),metalMat);band.scale.z=1.15;band.position.y=bandCenterY;setting.add(band);
+  const tube=.9,Rb=FINGER_D/2+tube;bandCenterY=baseY-Rb+tube*.6;
+  const band=new THREE.Mesh(new THREE.TorusGeometry(Rb,tube,24,160),metalMat);band.scale.z=1.4;band.position.y=bandCenterY;setting.add(band);
   setting.add(rod(new THREE.Vector3(0,baseY,0),new THREE.Vector3(0,bandCenterY+Rb-tube*.4,0),pr*1.6));
  }else if(w==='Pendant'){
   let zmin=0;outline(sh.id,180).forEach(p=>zmin=Math.min(zmin,p[1]*Rf(Math.atan2(p[1],p[0]))/Math.max(Math.hypot(p[0],p[1]),1e-6)));
@@ -511,7 +528,8 @@ function chips(el,items,key,label,offset=0){el.innerHTML=items.map((it,i)=>`<but
 chips($('colors'),COLORS.slice(0,10),'col',c=>`<i style="background:${c[1]}"></i>${c[0]}`);
 chips($('fancy'),COLORS.slice(10),'col',c=>`<i style="background:${c[1]}"></i>${c[0].replace('Fancy ','')}`,10);
 chips($('clarity'),CLAR,'cla',c=>c[0]);
-chips($('incs'),INCS,'inc',c=>c[0]);
+$('incs').innerHTML=INCS.map((c,i)=>`<button class="chip" data-i="${i}">${c[0]}</button>`).join('');
+$('incs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,s=new Set(st.incs||[]);s.has(i)?s.delete(i):s.add(i);st.incs=[...s];update('incs')};
 chips($('wear'),WEAR,'wear',w=>w);
 chips($('metal'),METALS,'metal',m=>`<i style="background:${m[1]}"></i>${m[0]}`);
 $('dots').innerHTML=SHAPES.map((s,i)=>`<button aria-label="${s.name}" data-i="${i}"></button>`).join('');
@@ -527,7 +545,10 @@ function summary(){
 }
 function update(k){
  const {sh,cla,size,col,line}=summary();
- [['clarity','cla'],['incs','inc'],['wear','wear'],['metal','metal']].forEach(([id,key])=>[...$(id).children].forEach(b=>b.classList.toggle('on',+b.dataset.i===st[key])));
+ if(k==='cla')st.incs=TYPICAL[st.cla].slice();
+ if(!Array.isArray(st.incs))st.incs=TYPICAL[st.cla].slice();
+ [...$('incs').children].forEach(b=>b.classList.toggle('on',st.incs.includes(+b.dataset.i)));
+ [['clarity','cla'],['wear','wear'],['metal','metal']].forEach(([id,key])=>[...$(id).children].forEach(b=>b.classList.toggle('on',+b.dataset.i===st[key])));
  [...$('colors').children,...$('fancy').children].forEach(b=>b.classList.toggle('on',+b.dataset.i===st.col));
  [...$('dots').children].forEach((b,i)=>b.classList.toggle('on',i===st.shape));
  $('shapeName').textContent=sh.name;
@@ -535,11 +556,12 @@ function update(k){
  $('ctDesc').textContent=`About ${size} for a well-cut ${sh.name.toLowerCase()}.`;
  $('colVal').textContent=col;$('colDesc').textContent=COLORS[st.col][2];
  $('claVal').textContent=cla[0];$('claDesc').textContent=cla[2];
- $('incVal').textContent=cla[1]?INCS[st.inc][0]:'None visible';
- $('incDesc').textContent=cla[1]?INCS[st.inc][1]:`At ${cla[0]} there are no inclusions to show — pick a lower clarity to see them.`;
+ const incNames=st.incs.map(i=>INCS[i][0]);
+ $('incVal').textContent=cla[1]&&incNames.length?incNames.join(' · '):'None visible';
+ $('incDesc').textContent=!cla[1]?`At ${cla[0]} there are no inclusions to show — pick a lower clarity to see them.`:incNames.length?st.incs.map(i=>INCS[i][0]+': '+INCS[i][1].toLowerCase()).join(' '):'No types selected — tap one to show it.';
  const w=WEAR[st.wear];
  $('sumText').textContent=line;
- $('sumSize').textContent=`${size}${cla[1]?' · '+INCS[st.inc][0].toLowerCase()+' inclusions':''}${w==='Loose'?' · loose stone':' · set as '+w.toLowerCase()+' in '+METALS[st.metal][0].toLowerCase()}`;
+ $('sumSize').textContent=`${size}${cla[1]&&incNames.length?' · '+incNames.join(', ').toLowerCase()+' inclusions':''}${w==='Loose'?' · loose stone':' · set as '+w.toLowerCase()+' in '+METALS[st.metal][0].toLowerCase()}`;
  $('arSpec').textContent=line;
  if(k==='col')applyColor();
  else if(k==='ct'||k==='wear'||k==='metal')rebuildSetting();
@@ -568,6 +590,9 @@ const anchor=new THREE.Group();arScene.add(anchor);anchor.visible=false;
 // an invisible finger: it hides the back of the band so the ring sits ON the finger, not over it
 const occluder=new THREE.Mesh(new THREE.CylinderGeometry(FINGER_D/2,FINGER_D/2,70,32),new THREE.MeshBasicMaterial({colorWrite:false}));
 occluder.rotation.x=Math.PI/2;occluder.renderOrder=-1;anchor.add(occluder);
+// a soft contact shadow where the band presses on the skin (wider than the band, so it shows at its edges)
+const contact=new THREE.Mesh(new THREE.TorusGeometry(FINGER_D/2+.25,1.15,16,96),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.28,depthWrite:false}));
+contact.scale.z=1.6;contact.renderOrder=0;anchor.add(contact);
 const sm={p:new THREE.Vector3(),s:1,q:new THREE.Quaternion(),init:false};
 
 function placeForAR(){pivot.position.set(0,-bandCenterY,0);diamondUniforms.envMap.value=ENV_AR.texture}
@@ -619,13 +644,28 @@ function trackHand(now){
  const r=landmarker.detectForVideo(vid,now);
  if(!r.landmarks||!r.landmarks.length){if(now-lastSeen>350){anchor.visible=false;hint.hidden=false;hint.textContent='Hold your hand flat under the camera, back of the hand facing the phone, fingers spread a little.'}return}
  lastSeen=now;hint.hidden=true;
- applyHand(r.landmarks[0],r.worldLandmarks[0],!!vid.dataset.mirror,vid.videoWidth,vid.videoHeight,now);
+ const hd=(r.handedness||r.handednesses||[])[0];
+ applyHand(r.landmarks[0],r.worldLandmarks[0],!!vid.dataset.mirror,vid.videoWidth,vid.videoHeight,now,hd&&hd[0]?hd[0].categoryName:'');
  // match the stone's brightness to the room the camera sees, so it doesn't look pasted on
  if(now-lumaT>500){lumaT=now;try{lumaX.drawImage(vid,0,0,16,16);const d=lumaX.getImageData(0,0,16,16).data;let L=0;for(let i=0;i<d.length;i+=4)L+=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];L/=256*255;
-  diamondUniforms.envIntensity.value=THREE.MathUtils.clamp(.6+L*1.1,.65,1.45);metalMat.envMapIntensity=.8+L*1.2}catch(e){}}
+  diamondUniforms.envIntensity.value=THREE.MathUtils.clamp(.75+L*1.1,.85,1.5);metalMat.envMapIntensity=.8+L*1.2}catch(e){}}
 }
 // lm: 21 points in 0..1 image coordinates; wl: the same points in metres (MediaPipe hand model)
-function applyHand(lm,wl,mirror,vw,vh,now=performance.now()){
+/* Palm or back of the hand? MediaPipe labels handedness as if the picture were a mirrored selfie; our frames
+   are the camera's true view, so its "Left" is really a right hand. For a right hand seen palm-on, the turn
+   from index knuckle to little-finger knuckle (around the wrist) runs one way on screen; for the back of the
+   hand it runs the other way. A little hysteresis stops it flickering between the two. */
+let palmScore=0,palmSide=false;
+function isPalm(lm,label){
+ if(!label)return false;
+ const ax=lm[5].x-lm[0].x,ay=lm[5].y-lm[0].y,bx=lm[17].x-lm[0].x,by=lm[17].y-lm[0].y,cr=ax*by-ay*bx;
+ const right=label==='Left',palm=right?cr<0:cr>0;
+ palmScore=Math.max(-6,Math.min(6,palmScore+(palm?1:-1)));
+ if(palmScore>2)palmSide=true;else if(palmScore<-2)palmSide=false;
+ return palmSide;
+}
+function applyHand(lm,wl,mirror,vw,vh,now=performance.now(),label=''){
+ const palm=isPalm(lm,label);
  const W=ar.clientWidth,H=ar.clientHeight,s=Math.max(W/vw,H/vh),ox=(W-vw*s)/2,oy=(H-vh*s)/2;
  const sp=i=>{let x=lm[i].x*vw*s+ox;if(mirror)x=W-x;return new THREE.Vector2(x,lm[i].y*vh*s+oy)};
  const wv=i=>new THREE.Vector3(wl[i].x*(mirror?-1:1),-wl[i].y,-wl[i].z);
@@ -643,6 +683,7 @@ function applyHand(lm,wl,mirror,vw,vh,now=performance.now()){
  let n=new THREE.Vector3().crossVectors(wv(5).sub(wv(0)),wv(17).sub(wv(0))).normalize();if(n.z<0)n.negate();
  n.sub(zA.clone().multiplyScalar(n.dot(zA))).normalize();
  let roll=Math.atan2(new THREE.Vector3().crossVectors(y0,n).dot(zA),y0.dot(n));roll=THREE.MathUtils.clamp(roll*.5,-.22,.22);
+ if(palm){y0.negate();roll=0} // palm towards the camera: the stone is on the far side, hidden by the finger; you see the band
  const yA=y0.applyAxisAngle(zA,roll),xA=new THREE.Vector3().crossVectors(yA,zA);
  const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA,yA,zA));
  if(!sm.init){fx.reset();fy.reset();fs.reset();sm.q.copy(q);sm.init=true}
@@ -687,7 +728,7 @@ function loop(now){
   else if(!dragging){if(auto)vY+=(.006-vY)*.03;else vY*=.94;rotY+=vY}
   root.rotation.set(rotX,rotY,0);
   const half=THREE.MathUtils.degToRad(cam.fov/2),halfW=Math.atan(Math.tan(half)*cam.aspect);
-  const loose=WEAR[st.wear]==='Loose',d=fitR/Math.sin(Math.min(half,halfW))*(loose?(cam.aspect<1?1.2:.95):1.08)*(dist/7);
+  const loose=WEAR[st.wear]==='Loose',d=fitR/Math.sin(Math.min(half,halfW))*(loose?(cam.aspect<1?1.6:1.4):1.25)*(dist/7);
   cam.position.set(0,d*.03,d);cam.lookAt(0,0,0);
   renderer.render(scene,cam);
  }
@@ -696,7 +737,7 @@ function loop(now){
 update('shape');$('loading').remove();requestAnimationFrame(loop);
 // for debugging in the browser console; testHand() shows the try-on with a sample hand (no camera needed)
 window.DTOOL={diamondUniforms,renderer,occluder,get quality(){return quality},
- testHand(lm,wl){arOn=true;ar.classList.add('open');ar.insertBefore(cv,ar.querySelector('.bar'));if(st.wear!==1){st.wear=1;update('wear')}anchor.add(pivot);placeForAR();resize();hint.hidden=true;sm.init=false;applyHand(lm,wl,false,ar.clientWidth,ar.clientHeight)},
+ testHand(lm,wl,label=""){arOn=true;ar.classList.add('open');ar.insertBefore(cv,ar.querySelector('.bar'));if(st.wear!==1){st.wear=1;update('wear')}anchor.add(pivot);placeForAR();resize();hint.hidden=true;sm.init=false;palmScore=0;for(let i=0;i<5;i++)applyHand(lm,wl,false,ar.clientWidth,ar.clientHeight,performance.now()+i*33,label)},
  close:()=>closeAR()};
 </script>
 </body>
