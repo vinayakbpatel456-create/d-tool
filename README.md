@@ -19,8 +19,9 @@ Buying a diamond is one of the largest purchases most people make, and the langu
 - **Two arrows to change the shape:** Round, Cushion, Princess, Asscher, Heart, Pear, Radiant, Emerald, Oval and Marquise (the arrow keys work too). Emerald and Asscher are true **step cuts**, with long parallel facets that give the "hall of mirrors" look, not a stretched brilliant. Elongated brilliants even show the darker "bow-tie" real ovals and marquises have.
 - **Carat:** a slider that shows the stone's approximate size in millimetres.
 - **Colour, D to M, plus fancy colours:** body colour builds up along the light's path inside the stone, so lower grades and bigger stones look warmer, as in real life. Fancy yellow, pink, blue, green and champagne are included.
-- **Clarity, FL to I1:** FL and IF are clean; from VVS down, inclusions appear and grow in number and size. They sit *inside* the crystal and are found by the ray tracer, so you see them through the facets and reflected in them, exactly like a real stone. Step cuts show inclusions more than brilliants, as in real life.
-- **Inclusion type:** pinpoint, crystal, feather, cloud or needle, each drawn its own way. They're shown larger than life so the difference between grades is visible on a screen.
+- **Clarity, FL to I1:** FL and IF are clean; from VVS down, inclusions appear and grow in number and size. They sit *inside* the crystal and are found by the ray tracer, so you see them through the facets. They are drawn to scale at sizes typical of each grade, so VVS and VS stones look clean until you look closely. Graders also weigh number, place and contrast, so every real stone differs.
+- **Inclusion types:** feathers are hair-thin cracks, crystals are tiny faceted grains with a dark outline, clouds are clusters of specks, needles are fine lines and pinpoints are single dots.
+- **10x loupe:** fills the view with the stone, face up, and labels each kind of inclusion with its size, the way a jeweller would point them out.
 - **Wear it as:** loose, ring, pendant or earrings, in platinum, yellow gold or rose gold.
 - **Copy my diamond:** a one-line summary a customer can send to a jeweller to compare like for like.
 
@@ -47,6 +48,6 @@ Then open http://localhost:5520.
 - Sizes are typical for well-cut stones. Real stones vary with cut proportions.
 - Natural and lab-grown diamonds look identical, to the eye and in this tool. Only a lab report (IGI, GIA) tells them apart, so always ask for the report and check that its number matches the laser inscription on the stone's girdle.
 - Try-on needs a phone or laptop camera and an https page (the live link is). The ring size shown is a guide, not a fitting.
-- Princess, cushion, radiant, heart, pear, oval and marquise use the 57-facet brilliant plan fitted to their outline. The princess's true chevron pavilion is next.
+- Every facet is one exact flat plane. Round, cushion, heart, pear, oval and marquise use brilliant plans; princess and radiant have chevron pavilions; emerald and asscher are step cuts. Real stones vary from cutter to cutter.
 - No prices yet: they will come only from a real, licensed data source.
 - Prices are deliberately not shown. Any price guide will use real market data, not made-up numbers.
