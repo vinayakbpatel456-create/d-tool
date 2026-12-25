@@ -69,7 +69,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 #ar .bar{position:absolute;left:0;right:0;top:0;padding:max(14px,env(safe-area-inset-top)) 14px 14px;display:flex;justify-content:space-between;gap:8px;z-index:2;background:linear-gradient(#0009,#0000)}
 #ar .bottom{position:absolute;left:0;right:0;bottom:0;padding:14px 14px max(18px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;flex-wrap:wrap;z-index:2;background:linear-gradient(#0000,#0009)}
 #ar .hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86vw,360px);text-align:center;color:#fff;font-size:16px;line-height:1.45;background:#000a;border-radius:16px;padding:16px 18px;z-index:2;backdrop-filter:blur(6px)}
-#ar .hint[hidden]{display:none}
+#ar .hint{white-space:pre-line}#ar .hint[hidden]{display:none}
 #ar .spec{color:#fff;font-size:13px;align-self:center;opacity:.9}
 .flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:60;transition:opacity .25s}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.stage{position:relative;top:0;height:62svh;min-height:420px}}
@@ -77,8 +77,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 </style>
 <script type="importmap">
 {"imports":{
- "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
- "three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.6/build/index.module.js"
+ "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
 }}
 </script>
 </head>
@@ -157,6 +156,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
   <div class="hint" id="arHint">Starting the camera…</div>
   <div class="bottom">
     <button class="pill" id="arPrev">‹ Shape</button>
+    <button class="pill on" id="arCopy" hidden>Copy link</button>
     <button class="pill on" id="arRetry" hidden>Restart camera</button>
     <button class="pill" id="arShot">Take photo</button>
     <button class="pill" id="arNext">Shape ›</button>
@@ -166,7 +166,6 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 
 <script type="module">
 import * as THREE from 'three';
-import {MeshBVH, MeshBVHUniformStruct, shaderStructs, shaderIntersectFunction} from 'three-mesh-bvh';
 
 /* ================= data ================= */
 const SHAPES=[
@@ -260,7 +259,7 @@ const slope=(az,deg,p,up)=>{const a=deg*Math.PI/180,n=V3(Math.cos(az)*Math.sin(a
 // the polygon each plane keeps after all the others have cut it; planes marked "open" cut but leave no face
 function carve(planes){
  const P=[];for(const p of planes)if(p&&!P.some(q=>q.d-p.d<1e-6&&p.d-q.d<1e-6&&q.n.dot(p.n)>1-1e-9))P.push(p);
- const tris=[];
+ const tris=[];tris.planes=P;
  for(const p of P){
   if(p.open)continue;
   const u=(Math.abs(p.n.y)<.9?V3(0,1,0):V3(1,0,0)).cross(p.n).normalize(),v=p.n.clone().cross(u),o=p.n.clone().multiplyScalar(p.d);
@@ -297,8 +296,8 @@ function buildBrilliant(id){
   out.push(plane(pt(A(i),CUT.tbl,hc),pt(A(i+1),CUT.tbl,hc),s,inside));
   for(const[a,b]of[[A(i),m],[m,A(i+1)]])out.push(plane(pt(a,1,0),pt(b,1,0),s,inside),plane(pt(a,1,-gt),pt(b,1,-gt),l,inside));
  }
- for(let j=0;j<96;j++){const a=pt(j/96*2*Math.PI,1,0),b=pt((j+1)/96*2*Math.PI,1,0);out.push(plane(a,b,b.clone().setY(-1),inside))} // girdle
- return {geo:toGeo(carve(out)),R,hc,cul,gt};
+ for(let j=0;j<48;j++){const a=pt(j/48*2*Math.PI,1,0),b=pt((j+1)/48*2*Math.PI,1,0);out.push(plane(a,b,b.clone().setY(-1),inside))} // girdle
+ const tris=carve(out);return {geo:toGeo(tris),planes:tris.planes,R,hc,cul,gt};
 }
 /* Heart: a brilliant with a cleft. One lobe is cut with the same kinds of facets, then mirrored; the two
    share the centre line and one point underneath. */
@@ -312,9 +311,9 @@ function buildHeart(){
  for(let i=0;i<5;i++){const m=A(i+.5),az=facing(m),M=g(m),S=M.clone().add(V3(-Math.cos(az)*.22*W,.17*W,-Math.sin(az)*.22*W)),L=K.clone().lerp(g(m,-gt),.23);L.y-=.012;
   out.push(slope(az,21,S,true));
   for(const[a,b]of[[A(i),m],[m,A(i+1)]])out.push(plane(g(a),g(b),S,inside),plane(g(a,-gt),g(b,-gt),L,inside))}
- for(let j=0;j<60;j++)out.push(plane(g(A(0)+Math.PI*j/60),g(A(0)+Math.PI*(j+1)/60),g(A(0)+Math.PI*(j+1)/60,-1),inside));
+ for(let j=0;j<36;j++)out.push(plane(g(A(0)+Math.PI*j/36),g(A(0)+Math.PI*(j+1)/36),g(A(0)+Math.PI*(j+1)/36,-1),inside));
  const half=carve(out),flip=v=>V3(-v.x,v.y,v.z);
- return {geo:toGeo([...half,...half.map(t=>t.map(flip))]),R,hc,cul,gt};
+ return {geo:toGeo([...half,...half.map(t=>t.map(flip))]),planes:half.planes,twin:true,R,hc,cul,gt};
 }
 /* Princess: a square with a stepped crown and V-shaped "chevron" facets underneath, two per side per tier.
    Radiant: the same idea stretched to a rectangle, with the corners cut off. */
@@ -328,7 +327,7 @@ function buildChevron(id){
   for(let i=0;i<4;i++){const a=(i+.5)*Math.PI/2,d=(o.a+o.b-o.c)*Math.SQRT1_2,at=(r,y)=>V3(Math.cos(a)*r,y,Math.sin(a)*r);
    P.push({n:V3(Math.cos(a),0,Math.sin(a)),d},slope(a,40,at(d,0),true),slope(a,27,at(d-.1,.084),true),slope(a,55,at(d,-gt),false),slope(a,44,at(d-.24,-gt-.343),false))}}
  const tris=carve(P);let cul=0;tris.forEach(t=>t.slice(0,3).forEach(v=>cul=Math.min(cul,v.y)));
- return {geo:toGeo(tris),R:polar(id),hc:.2*sy,cul,gt};
+ return {geo:toGeo(tris),planes:tris.planes,R:polar(id),hc:.2*sy,cul,gt};
 }/* Step cuts (emerald, asscher): long flat facets in steps, parallel to the outline, 3 on the crown and 3-4
    on the pavilion, ending in a keel line (emerald) or a point (asscher). Each step: [inset, angle]. */
 const STEP={
@@ -342,14 +341,14 @@ function buildStep(id){
   let y=0,prev=0;for(const[d,ang]of p.crown){P.push(slope(a,ang,at(r-prev,y),true));y+=(d-prev)*Math.tan(ang*rad);prev=d}hc=y;
   y=-gt;prev=0;for(const[d,ang]of p.pav){P.push(slope(a,ang,at(r-prev,y),false));y-=(d-prev)*Math.tan(ang*rad);prev=d}cul=y}
  P.push({n:V3(0,1,0),d:hc});
- return {geo:toGeo(carve(P)),R:polar(id),hc,cul,gt};
+ const tris=carve(P);return {geo:toGeo(tris),planes:tris.planes,R:polar(id),hc,cul,gt};
 }
 const buildCut=id=>id==='heart'?buildHeart():id==='princess'||id==='radiant'?buildChevron(id):STEP[id]?buildStep(id):buildBrilliant(id);
 
 /* ================= ray-traced diamond material ================= */
-const MAX_INC=24,vec4s=()=>({value:Array.from({length:MAX_INC},()=>new THREE.Vector4())});
+const MAX_INC=24,MAX_FACETS=112,vec4s=(n=MAX_INC)=>({value:Array.from({length:n},()=>new THREE.Vector4())});
 const diamondUniforms={
- bvh:{value:new MeshBVHUniformStruct()},bounces:{value:7},samples:{value:1},
+ facets:vec4s(MAX_FACETS),facetCount:{value:0},twin:{value:false},bounces:{value:7},samples:{value:1},
  ior:{value:2.418},aberration:{value:.0075},absorb:{value:new THREE.Vector3()},mmScale:{value:3.25},
  uWorld:{value:new THREE.Matrix4()},uWorldInv:{value:new THREE.Matrix4()},envIntensity:{value:1},head:{value:1},
  incPos:vec4s(),incN:vec4s(),incT:vec4s(),incCount:{value:0}};
@@ -359,10 +358,7 @@ const diamondMat=new THREE.ShaderMaterial({
   varying vec3 vWorldPosition; varying vec3 vWorldNormal;
   void main(){vec4 wp=modelMatrix*vec4(position,1.);vWorldPosition=wp.xyz;vWorldNormal=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*wp;}`,
  fragmentShader:`
-  precision highp isampler2D; precision highp usampler2D;
-  ${shaderStructs}
-  ${shaderIntersectFunction}
-  uniform BVH bvh; uniform int bounces; uniform int samples; uniform float ior; uniform float aberration;
+  uniform vec4 facets[${MAX_FACETS}]; uniform int facetCount; uniform bool twin; uniform int bounces; uniform int samples; uniform float ior; uniform float aberration;
   uniform vec3 absorb; uniform float mmScale; uniform mat4 uWorld; uniform mat4 uWorldInv; uniform float envIntensity; uniform float head;
   varying vec3 vWorldPosition; varying vec3 vWorldNormal;
 
@@ -374,11 +370,11 @@ const diamondMat=new THREE.ShaderMaterial({
    float th=degrees(acos(clamp(d.z,-1.,1.))), az=atan(d.y,d.x);
    float a=.5+.5*sin(az*2.+.6), b=.5+.5*sin(az*3.-1.2), c=.5+.5*sin(az+2.1);
    float tent=mix(.55,1.2,a)*mix(.82,1.08,b);
-   float side=mix(.16,.72,b)*mix(.7,1.15,c);
-   float back=mix(.1,.34,a);
+   float side=mix(.26,.95,b)*mix(.75,1.15,c);
+   float back=mix(.2,.62,a);
    float L=mix(tent,side,smoothstep(42.,66.,th)); L=mix(L,back,smoothstep(84.,112.,th));
    L=mix(mix(tent,mix(.018,.11,th/14.)*mix(.6,1.3,c),head),L,smoothstep(12.,19.,th));
-   vec3 col=L*mix(vec3(.94,.98,1.06),vec3(1.025,1.,.965),c);
+   vec3 col=L*mix(vec3(.955,.985,1.045),vec3(.99,1.,1.012),c);
    float f=lamp(d,vec3(.55,.62,.62),.075)+lamp(d,vec3(-.7,.35,.62),.07)+lamp(d,vec3(-.3,-.72,.6),.065)+lamp(d,vec3(.78,-.3,.5),.07)+lamp(d,vec3(.1,.86,.42),.08)+lamp(d,vec3(-.62,.68,.3),.07);
    return col+f*3.2;
   }
@@ -443,31 +439,41 @@ const diamondMat=new THREE.ShaderMaterial({
    }
   }
 
-  // follow light into the stone, bounce it off the facets inside, and return the direction it leaves in
-  vec3 trace(vec3 from,vec3 rd,vec3 n,float eta,float pix,out float dist,bool withInc,inout float keep,inout float add,inout float fine){
-   vec3 dir=refract(rd,n,1./eta);
+  // Follow light into the stone, bounce it off the facets inside, and return the direction it leaves in.
+  // The stone is a set of flat planes, so the next facet is simply the nearest plane ahead. Red, green and
+  // blue bend by slightly different amounts but meet the same facets, so one path carries all three.
+  // A heart is one lobe and its mirror image: crossing the centre line (facet 0) flips the light over.
+  void trace(vec3 from,vec3 rd,vec3 n,float pix,out vec3 r,out vec3 g,out vec3 b,out float dist,inout float keep,inout float add,inout float fine){
+   float eR=ior*(1.-aberration),eB=ior*(1.+aberration),s=1.; mat3 inv=mat3(uWorldInv);
    vec3 ro=(uWorldInv*vec4(from,1.)).xyz;
-   dir=normalize((uWorldInv*vec4(dir,0.)).xyz);
-   ro+=dir*.0005; dist=0.;
-   for(int i=0;i<10;i++){
-    if(i>=bounces)break;
-    uvec4 fi=uvec4(0u); vec3 fn=vec3(0.,0.,1.); vec3 bc=vec3(0.); float side=1.; float d=0.;
-    if(!bvhIntersectFirstHit(bvh,ro,dir,fi,fn,bc,side,d))break;
-    if(withInc&&i==0&&incCount>0)inclusions(ro,dir,d,pix,keep,add,fine); // seen through whichever facet you look in by
-    dist+=d; vec3 hp=ro+dir*d;
-    vec3 nn=normalize(fn); if(dot(nn,dir)>0.)nn=-nn;
-    vec3 t=refract(dir,nn,eta);
-    if(dot(t,t)>0.){dir=t;break;}          // light escapes
-    dir=reflect(dir,nn); ro=hp+dir*.0008;   // total internal reflection
+   g=normalize(inv*refract(rd,n,1./ior)); r=normalize(inv*refract(rd,n,1./eR)); b=normalize(inv*refract(rd,n,1./eB)); dist=0.;
+   if(twin&&ro.x>0.){s=-1.;ro.x=-ro.x;r.x=-r.x;g.x=-g.x;b.x=-b.x;}
+   int hits=0;
+   for(int i=0;i<13;i++){
+    float d=1e6; vec3 fn=vec3(0.,1.,0.); int at=1;
+    for(int k=0;k<facetCount;k++){
+     vec4 f=facets[k]; float v=dot(f.xyz,g);
+     if(v>1e-5){float t=(f.w-dot(f.xyz,ro))/v; if(t<d){d=t;fn=f.xyz;at=k;}}
+    }
+    if(d>1e5)break;
+    d=max(d,0.);
+    if(hits==0&&incCount>0){vec3 m=vec3(s,1.,1.);inclusions(ro*m,g*m,d,pix,keep,add,fine);}
+    dist+=d; ro+=g*d;
+    if(twin&&at==0){s=-s;ro.x=-1e-5;r.x=-r.x;g.x=-g.x;b.x=-b.x;continue;}
+    vec3 o=refract(g,-fn,ior);
+    if(dot(o,o)>0.||hits>=bounces){ // light escapes
+     vec3 oR=refract(r,-fn,eR),oB=refract(b,-fn,eB);
+     if(dot(o,o)>0.)g=o; r=dot(oR,oR)>0.?oR:g; b=dot(oB,oB)>0.?oB:g; break;
+    }
+    g=reflect(g,fn);r=reflect(r,fn);b=reflect(b,fn);hits++; // total internal reflection
    }
-   return normalize((uWorld*vec4(dir,0.)).xyz);
+   mat3 W=mat3(uWorld); vec3 m=vec3(s,1.,1.);
+   r=normalize(W*(r*m));g=normalize(W*(g*m));b=normalize(W*(b*m));
   }
   vec3 shade(vec3 p,vec3 n,float pix){
-   vec3 rd=normalize(p-cameraPosition);
-   float dR,dG,dB,keep=1.,add=0.,fine=0.,k0=1.,a0=0.,f0=0.; vec3 col;
-   col.g=room(trace(p,rd,n,ior,pix,dG,true,keep,add,fine)).g*exp(-absorb.g*dG*mmScale);
-   col.r=room(trace(p,rd,n,ior*(1.-aberration),pix,dR,false,k0,a0,f0)).r*exp(-absorb.r*dR*mmScale);
-   col.b=room(trace(p,rd,n,ior*(1.+aberration),pix,dB,false,k0,a0,f0)).b*exp(-absorb.b*dB*mmScale);
+   vec3 rd=normalize(p-cameraPosition),r,g,b; float dist,keep=1.,add=0.,fine=0.;
+   trace(p,rd,n,pix,r,g,b,dist,keep,add,fine);
+   vec3 col=vec3(room(r).r,room(g).g,room(b).b)*exp(-absorb*dist*mmScale);
    col=mix(col,vec3(mix(.95,.3,smoothstep(.3,.7,col.g))),fine); col=col*keep+vec3(add);
    float F0=.172, c=clamp(dot(-rd,n),0.,1.), fr=F0+(1.-F0)*pow(1.-c,5.);
    return mix(col,room(reflect(rd,n)),fr)*envIntensity;
@@ -488,15 +494,15 @@ const diamondMat=new THREE.ShaderMaterial({
 /* ================= renderer, lighting ================= */
 const stage=$('stage'),cv=$('cv');
 const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
-const maxQ=Math.min(devicePixelRatio,2);let quality=Math.min(maxQ,1.25),dirty=true;renderer.setPixelRatio(quality);
+const maxQ=Math.min(2,Math.max(1.6,devicePixelRatio)),minQ=Math.max(1,Math.min(devicePixelRatio,1.3));let quality=1.6,dirty=true; // never softer than minQrenderer.setPixelRatio(quality);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
 
 // Lighting for the metal: a few large, soft panels in a grey studio, so gold and platinum show long smooth
 // highlights. (The diamond has its own room, written into its material above.)
 const envScene=new THREE.Scene();
-envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20,32,16),new THREE.MeshBasicMaterial({color:new THREE.Color(.16,.165,.175),side:THREE.BackSide})));
-for(const[x,y,z,w,h,k]of[[0,8,1,9,5,3.2],[-8,2,3,3,8,2.4],[8,3,2,2.4,8,2],[0,2,9,5,1.6,1.6],[2,-7,2,8,4,.5],[0,3,-9,8,3,1.2]]){
+envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20,32,16),new THREE.MeshBasicMaterial({color:new THREE.Color(.07,.073,.08),side:THREE.BackSide})));
+for(const[x,y,z,w,h,k]of[[0,8,1,11,7,3.4],[-8,2,3,5,10,3],[8,3,2,4,10,2.6],[0,4,9,7,2.4,2.2],[2,-7,2,9,5,.7],[0,3,-9,9,4,1.8]]){
  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);envScene.add(m)}
 const pmrem=new THREE.PMREMGenerator(renderer);
 const envPM=pmrem.fromScene(envScene,.03).texture;
@@ -509,7 +515,7 @@ const root=new THREE.Group();scene.add(root);
 const pivot=new THREE.Group();root.add(pivot);
 const gem=new THREE.Group();pivot.add(gem);
 const setting=new THREE.Group();pivot.add(setting);
-const metalMat=new THREE.MeshStandardMaterial({metalness:1,roughness:.13,envMapIntensity:1.5});
+const metalMat=new THREE.MeshStandardMaterial({metalness:1,roughness:.1,envMapIntensity:1.5});
 
 /* ================= build the stone ================= */
 let cur=null,stoneMesh=null;
@@ -520,8 +526,8 @@ function rebuildGem(){
  while(gem.children.length)gem.remove(gem.children[0]);
  if(cur)cur.geo.dispose();
  const sh=SHAPES[st.shape];cur=buildCut(sh.id);
- const bvh=new MeshBVH(cur.geo,{maxLeafTris:3});
- diamondUniforms.bvh.value.updateFrom(bvh);
+ cur.planes.slice(0,MAX_FACETS).sort((a,b)=>(b.open?1:0)-(a.open?1:0)).forEach((p,i)=>diamondUniforms.facets.value[i].set(p.n.x,p.n.y,p.n.z,p.d));
+ diamondUniforms.facetCount.value=Math.min(MAX_FACETS,cur.planes.length);diamondUniforms.twin.value=!!cur.twin;
  stoneMesh=new THREE.Mesh(cur.geo,diamondMat);
  stoneMesh.onBeforeRender=()=>{diamondUniforms.uWorld.value.copy(stoneMesh.matrixWorld);diamondUniforms.uWorldInv.value.copy(stoneMesh.matrixWorld).invert()};
  gem.add(stoneMesh);
@@ -558,7 +564,7 @@ function drawTags(){
  $('tags').innerHTML=!loupe?'':incList.map((i,k)=>`<div class="tag" data-k="${k}"><b>${INCS[i.type][0]}</b><span>${i.mm*2<.1?Math.round(i.mm*2000)+' microns':(i.mm*2).toFixed(1)+' mm'}</span></div><i class="lead" data-k="${k}"></i>`).join('');
 }
 function setLoupe(on){
- loupe=on;dirty=true;$('loupe').classList.toggle('on',on);$('loupe2').textContent=on?'Close the loupe':'Look through a 10× loupe';stage.classList.toggle('louping',on);
+ loupe=on;dirty=true;turn=0;gaps=[];$('loupe').classList.toggle('on',on);$('loupe2').textContent=on?'Close the loupe':'Look through a 10× loupe';stage.classList.toggle('louping',on);
  setting.visible=!on;dist=7;if(on)document.querySelector('[data-view=top]').click();
  $('loupeNote').textContent=on&&!incList.length?'Nothing to see at 10×: this stone is clean.':'';drawTags();
 }
@@ -715,7 +721,9 @@ async function loadLandmarker(){
  return landmarker;
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-let camBusy=false,hintHold=0;
+let camBusy=false,hintHold=0,lastTrack=0;
+// face-login (infrared) and depth sensors also show up as cameras, but give no usable picture
+const notReal=l=>/\bir\b|infrared|depth/i.test(l||'');
 function stopCamera(){if(stream)stream.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null;vid.srcObject=null;anchor.visible=false;sm.init=false}
 // Most phones run one camera at a time and need a moment to let go of the first, so a start can fail
 // once and work a moment later: try again, then ask for less.
@@ -729,19 +737,30 @@ async function startCamera(){
   try{got=await navigator.mediaDevices.getUserMedia({video:want[i],audio:false})}catch(e){err=e;if(e.name==='NotAllowedError')break}
  }
  if(!got)throw err;
+ const cams=(await navigator.mediaDevices.enumerateDevices().catch(()=>[])).filter(d=>d.kind==='videoinput'),good=cams.filter(d=>!notReal(d.label));
+ if(notReal(got.getVideoTracks()[0].label)&&good.length){got.getTracks().forEach(t=>t.stop());got=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:good[0].deviceId}},audio:false})}
+ $('arFlip').hidden=good.length<2;
  if(!arOn){got.getTracks().forEach(t=>t.stop());return} // closed while starting
  stream=got;lastVT=-1;vid.srcObject=stream;
  try{await vid.play()}catch(e){if(e.name!=='AbortError')throw e}
  const track=stream.getVideoTracks()[0],s=track.getSettings();
- track.onended=()=>{if(arOn&&!camBusy)cameraLost('The camera stopped.')}; // another app took it, or the phone slept
- $('arRetry').hidden=true;
- navigator.mediaDevices.enumerateDevices().then(d=>{$('arFlip').hidden=d.filter(x=>x.kind==='videoinput').length<2}).catch(()=>{});
+ track.onended=()=>{if(arOn&&!camBusy)cameraLost('The camera stopped. Tap Restart camera to carry on.')}; // another app took it, or the phone slept
+ $('arRetry').hidden=$('arCopy').hidden=true;
  const mirror=s.facingMode?s.facingMode==='user':facing==='user';vid.classList.toggle('mirror',mirror);vid.dataset.mirror=mirror?'1':'';
 }
 const HAND_HINT='Hold your hand flat under the camera, back of the hand facing the phone, fingers spread a little.';
-const camWhy=e=>e&&e.name==='NotAllowedError'?'Camera access was blocked. Allow the camera for this site in your browser settings, then tap Restart camera.':e&&e.name==='NotReadableError'?'Another app or tab is using the camera. Close it, then tap Restart camera.':'The camera did not start. Tap Restart camera to try again.';
-// never leave a frozen picture with a ring on it: clear it, say why, and offer a way back
-function cameraLost(msg){stopCamera();hint.hidden=false;hint.textContent=msg+(msg.includes('Restart')?'':' Tap Restart camera to carry on.');$('arRetry').hidden=false}
+// Only the person can allow a camera, and only in the browser, so say exactly where to click.
+const inApp=()=>/Claude|Electron|FBAN|FBAV|Instagram|LinkedInApp/i.test(navigator.userAgent)||(document.featurePolicy&&!document.featurePolicy.allowsFeature('camera'));
+function camWhy(e){
+ const n=e&&e.name,phone=matchMedia('(pointer:coarse)').matches,ios=/iPhone|iPad/.test(navigator.userAgent);
+ $('arCopy').hidden=!(n==='NotAllowedError'&&inApp());
+ if(n==='NotAllowedError')return inApp()?'This window is inside an app that does not allow cameras.\n\nTap Copy link, then paste it into Chrome, Edge or Safari and choose Allow when it asks.'
+  :'Your browser is blocking the camera for this site.\n\n'+(ios?'1. Tap the page button beside the web address\n2. Website Settings, then Camera: Allow':phone?'1. Tap the icon to the left of the web address\n2. Permissions, then Camera: Allow':'1. Click the icon to the left of the web address\n2. Turn Camera on (Allow)')+'\n3. Tap Restart camera';
+ return n==='NotReadableError'?'Another app or tab is using the camera. Close it, then tap Restart camera.':n==='NotFoundError'?'No camera was found on this device. Connect one, then tap Restart camera.':'The camera did not start. Tap Restart camera to try again.';
+}
+// as soon as the camera is allowed in the browser, start it without another tap
+navigator.permissions?.query({name:'camera'}).then(p=>{p.onchange=()=>{if(p.state==='granted'&&arOn&&!stream)switchTo(facing)}}).catch(()=>{});// never leave a frozen picture with a ring on it: clear it, say why, and offer a way back
+function cameraLost(msg){stopCamera();hint.hidden=false;hint.textContent=msg;$('arRetry').hidden=!$('arCopy').hidden}
 async function switchTo(next){
  if(camBusy)return;camBusy=true;$('arFlip').disabled=$('arRetry').disabled=true;
  const before=facing;facing=next;hint.hidden=false;hint.textContent='Starting the camera…';
@@ -758,7 +777,7 @@ async function openAR(){
  if(loupe)setLoupe(false);
  if(!navigator.mediaDevices?.getUserMedia){alert('This browser cannot open the camera. Try Chrome or Safari on your phone.');return}
  arOn=true;palmScore=0;palmSide=false;ar.classList.add('open');document.body.style.overflow='hidden';
- hint.hidden=false;hint.textContent='Allow the camera when your phone asks.';
+ hint.hidden=false;$('arCopy').hidden=true;hint.textContent='Choose Allow when your browser asks for the camera.';
  if(st.wear!==1){st.wear=1;update('wear')}
  ar.insertBefore(cv,ar.querySelector('.bar'));
  anchor.add(pivot);placeForAR();resize();
@@ -774,18 +793,20 @@ function closeAR(){
  arOn=false;ar.classList.remove('open');document.body.style.overflow='';
  stopCamera();
  stage.insertBefore(cv,stage.querySelector('.tools'));
- root.add(pivot);anchor.visible=false;sm.init=false;diamondUniforms.envIntensity.value=1;diamondUniforms.head.value=1;metalMat.envMapIntensity=1.5;fit();resize();
+ root.add(pivot);anchor.visible=false;sm.init=false;diamondUniforms.envIntensity.value=1;diamondUniforms.head.value=1;quality=1.6;turn=0;gaps=[];metalMat.envMapIntensity=1.5;fit();resize();
 }
 $('tryon').onclick=openAR;$('arClose').onclick=closeAR;
 $('arFlip').onclick=()=>switchTo(facing==='environment'?'user':'environment');
 $('arRetry').onclick=()=>switchTo(facing);
+$('arCopy').onclick=async()=>{const u=location.href.split('#')[0];try{await navigator.clipboard.writeText(u);$('arCopy').textContent='Copied'}catch(e){prompt('Copy this link:',u)}setTimeout(()=>$('arCopy').textContent='Copy link',1800)};
 // coming back from another app: phones often end the camera while you are away
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&arOn&&!camBusy&&stream&&stream.getVideoTracks()[0].readyState==='ended')switchTo(facing)});
 $('arPrev').onclick=()=>step(-1);$('arNext').onclick=()=>step(1);
 $('arShot').onclick=()=>{wantShot=true};
 
 function trackHand(now){
- if(!landmarker||!stream||vid.readyState<2||vid.currentTime===lastVT)return;
+ if(!landmarker||!stream||vid.readyState<2||vid.currentTime===lastVT||now-lastTrack<38)return;
+ lastTrack=now;
  lastVT=vid.currentTime;
  const r=landmarker.detectForVideo(vid,now);
  if(!r.landmarks||!r.landmarks.length){if(now-lastSeen>350){anchor.visible=false;sm.init=false;palmScore=0;palmSide=false;hint.hidden=false;if(now>hintHold)hint.textContent=HAND_HINT}return}
@@ -869,18 +890,18 @@ const setDetail=(q,samples)=>{if(renderer.getPixelRatio()!==q)renderer.setPixelR
 // how long one picture really takes on this device (frame gaps mislead: browsers slow hidden or busy pages)
 let turn=0;const one=new Uint8Array(4);
 function timed(render){
- if(turn++%8)return render();
+ const n=turn++;if(n<3||(n>24&&n%90)||n%3)return render(); // measure at the start, then only now and then
  const gl=renderer.getContext(),a=performance.now();render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,one);keepSmooth(performance.now()-a);
 }
 function keepSmooth(ms){
  gaps.push(ms);if(gaps.length<3)return;
  cost=Math.max(2,gaps.sort((a,b)=>a-b)[1]);gaps=[];
- if(cost>26||(cost<14&&quality<maxQ))quality=Math.max(.7,Math.min(maxQ,quality*Math.min(1.3,Math.sqrt(20/cost))));
+ if(cost>34||(cost<18&&quality<maxQ))quality=Math.max(minQ,Math.min(maxQ,quality*Math.min(1.4,Math.sqrt(26/cost))));
 }
 function loop(now){
  requestAnimationFrame(loop);
  if(arOn){
-  setDetail(Math.max(1,quality),1);trackHand(now);
+  setDetail(quality,1);trackHand(now);
   timed(()=>renderer.render(arScene,arCam));
   if(wantShot){wantShot=false;if(stream)takePhoto()}
   dirty=true;return;
@@ -897,10 +918,10 @@ function draw(){
  const half=THREE.MathUtils.degToRad(cam.fov/2),halfW=Math.atan(Math.tan(half)*cam.aspect);
  if(loupe){ // centre on the stone and fill the view with it
   const c=tagV.copy(pivot.position).applyQuaternion(root.quaternion),r=stoneMM()[0]/2*(st.shape===2?1.42:1.02),d=r/Math.tan(Math.min(half,halfW))*1.22*(dist/7);
-  const y=c.y-(cam.aspect<1?.07*d*Math.tan(half)*2:0); // phones: lift the stone clear of the buttons
+  const y=c.y-(stage.clientWidth<600?.07*d*Math.tan(half)*2:0); // phones: lift the stone clear of the buttons
   cam.position.set(c.x,y,c.z+d);cam.lookAt(c.x,y,c.z);
  }else{
-  const loose=WEAR[st.wear]==='Loose',d=fitR/Math.sin(Math.min(half,halfW))*(loose?(cam.aspect<1?1.6:1.4):1.25)*(dist/7);
+  const loose=WEAR[st.wear]==='Loose',d=fitR/Math.sin(Math.min(half,halfW))*(loose?(cam.aspect<1?1.6:1.4):1.08)*(dist/7);
   cam.position.set(0,d*.03,d);cam.lookAt(0,0,0);
  }
  renderer.render(scene,cam);if(loupe)placeTags();

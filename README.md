@@ -28,7 +28,7 @@ Buying a diamond is one of the largest purchases most people make, and the langu
 ## Three angles
 
 - **Marketing:** turns technical grades into something a customer can see and feel, and builds trust by explaining instead of selling.
-- **IT:** real-time ray tracing in the browser (three.js + three-mesh-bvh) and on-device hand tracking (MediaPipe). It's one HTML file with no build step and no server. Nothing is uploaded or collected; choices are saved only in the visitor's own browser, and quality adapts automatically on slower phones.
+- **IT:** real-time ray tracing in the browser (three.js, with a custom facet tracer) and on-device hand tracking (MediaPipe). It's one HTML file with no build step and no server. Nothing is uploaded or collected; choices are saved only in the visitor's own browser, and quality adapts automatically on slower phones.
 - **What's unique:** most diamond sites show a photo of one stone. D-Tool shows what each grade *changes* on a physically accurate stone you control, then puts it on your own hand.
 
 ## Run it
