@@ -822,7 +822,7 @@ function trackHand(now){
 }
 function seeHand(src,now,mirror){
  const t=performance.now(),r=landmarker.detectForVideo(src,now);detMs+=(performance.now()-t-detMs)*.1;
- if(!r.landmarks||!r.landmarks.length){if(now-lastSeen>350){anchor.visible=mates.visible=false;sm.init=false;palmScore=0;palmSide=false;hint.hidden=false;if(now>hintHold)hint.textContent=HAND_HINT}return true}
+ if(!r.landmarks||!r.landmarks.length){if(!coast(src,now,mirror)&&now-lastSeen>120&&anchor.visible||now-lastSeen>1500){anchor.visible=mates.visible=false;sm.init=false;palmScore=0;palmSide=false;hint.hidden=false;if(now>hintHold)hint.textContent=HAND_HINT}return true}
  lastSeen=now;if(now>hintHold)hint.hidden=true;
  const hd=(r.handedness||r.handednesses||[])[0];
  applyHand(r.landmarks[0],r.worldLandmarks[0],src,mirror,now,hd&&hd[0]?hd[0].categoryName:'',hd&&hd[0]?hd[0].score:0);
@@ -840,19 +840,16 @@ function matchLight(src){
   if(sm.skin)metalMat.emissive.lerp(new THREE.Color().setRGB(...sm.skin,THREE.SRGBColorSpace).multiplyScalar(.13),.4); // skin glow in polished metal
  }catch(e){}
 }
-/* Palm or back of the hand? The tracker says which hand it is; the turn from index knuckle to little-finger
-   knuckle (around the wrist) then runs one way for the palm and the other way for the back. Checked against
-   real photos of both sides, also mirrored and rotated. Unsure frames are ignored, and a little hysteresis
-   stops it flickering. Each try starts from "back", the side people show a ring on. */
+/* Left or right hand? It decides which side is the back, where the stone sits. A hand does not change while it
+   is in view, but the tracker can change its mind when the hand is side-on, so it is settled by a running vote. */
 let palmScore=0,palmSide=false;
-function isPalm(lm,label,sure=1){
- if(!label||sure<.8)return palmSide;
- const ax=lm[5].x-lm[0].x,ay=lm[5].y-lm[0].y,bx=lm[17].x-lm[0].x,by=lm[17].y-lm[0].y,cr=ax*by-ay*bx;
- const palm=label==='Right'?cr<0:cr>0;
- palmScore=Math.max(-6,Math.min(6,palmScore+(palm?1:-1)));
- if(palmScore>2)palmSide=true;else if(palmScore<-2)palmSide=false;
- return palmSide;
+function backSign(label,sure=1){
+ if(label&&sure>.8)palmScore=Math.max(-25,Math.min(25,palmScore+(label==='Right'?-1:1)));
+ return palmScore<=0?-1:1;
 }
+// Turn of the hand about the finger: 0 = back of the hand to the camera, half a turn = palm. Close to either
+// the tracker is a little biased, so those positions hold firm; in between the ring turns with the hand.
+const settle=t=>Math.sign(t)*Math.PI*Math.max(0,Math.min(1,(Math.abs(t)-.45)/2.25));
 /* The tracker gives joints, not how wide a finger is. So look at the picture itself: take a strip across the
    finger where the ring goes and find its two edges (a change of colour, or the dark line between two
    fingers). Returns width and sideways offset, in units of the first guess w. */
@@ -875,7 +872,7 @@ function findEdges(src,cx,cy,dir,w){
    is followed by lining up the last picture with this one (move, turn, resize), starting from the model's
    answer, and the model only pulls gently to stop slow drift. Pose: {x,y} middle, a angle, l palm length. */
 const LOCK=224,lockC=document.createElement('canvas');lockC.width=lockC.height=LOCK;const lockX=lockC.getContext('2d',{willReadFrequently:true});
-const lock={pts:null,pose:null,age:0};
+const lock={pts:null,pose:null,age:0,odd:0};
 const BONES=[[0,5],[0,9],[0,13],[0,17],[5,9],[9,13],[13,17],[5,6],[9,10],[13,14],[17,18],[13,15]];
 function greyCrop(src,p,K){ // the hand as a small grey picture; returns a reader in frame coordinates
  const w=p.l*2.7,x0=p.x-w/2,y0=p.y-w/2,k=LOCK/w;
@@ -894,6 +891,7 @@ function remember(crop,p,P){ // sample the skin around the palm and the ring fin
   if(!on)continue;const g=read(crop,(x-crop.x0)*crop.k,(y-crop.y0)*crop.k);if(g===g)pts.push(u,v,g);
  }
  lock.pts=pts;lock.pose=p;lock.age++;
+ lock.local=[];for(let i=0;i<21;i++){const q=P(i),dx=(q.x-p.x)/p.l,dy=(q.y-p.y)/p.l;lock.local.push([dx*c+dy*s,-dx*s+dy*c])}
 }
 function solve4(A,b){for(let i=0;i<4;i++){let m=i;for(let r=i+1;r<4;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];if(Math.abs(A[i][i])<1e-9)return null;
  for(let r=i+1;r<4;r++){const f=A[r][i]/A[i][i];for(let c=i;c<4;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
@@ -916,14 +914,26 @@ function align(crop,start){ // least squares on the brightness difference; retur
  }
  return{p,match};
 }
+// The hand model sometimes loses a hand that is side-on or blurred. Its pixels are still there, so follow those.
+function coast(src,now,mirror){
+ if(!lock.pose||!lock.pts||!sm.init||now-lastSeen>1500)return false;
+ const K=1280/Math.max(src.width,src.height),crop=greyCrop(src,lock.pose,K),f=align(crop,lock.pose);
+ if(!f||f.match<.86||Math.abs(f.p.l/lock.pose.l-1)>.12||Math.hypot(f.p.x-lock.pose.x,f.p.y-lock.pose.y)>lock.pose.l*.3)return false;
+ const p=f.p,c=Math.cos(p.a),s=Math.sin(p.a),L=lock.local;
+ remember(crop,p,i=>({x:p.x+p.l*(L[i][0]*c-L[i][1]*s),y:p.y+p.l*(L[i][0]*s+L[i][1]*c)}));
+ seat(p,src,K,mirror);return true;
+}
 // this frame's palm pose: raw = what the hand model says, P = its points
-function lockPalm(src,raw,P,K){
+function lockPalm(src,raw,P,K,trust=0){ // trust: lean on the model more while the hand turns, when its picture really changes
  const crop=greyCrop(src,raw,K);let p=raw;
  if(lock.pose&&lock.pts){
   raw.a=near(raw.a,lock.pose.a);const f=align(crop,raw);
   if(f&&f.match>.8){
    const q=f.p,gap=Math.hypot(raw.x-q.x,raw.y-q.y)/raw.l+Math.abs(raw.a-q.a)*.5+Math.abs(raw.l/q.l-1)*.5;
-   if(gap<.5){const g=Math.max(lock.age<20?.08:.005,Math.min(1,(gap-.2)*3)),mixed=(a,b)=>a+(b-a)*g;p={x:mixed(q.x,raw.x),y:mixed(q.y,raw.y),a:mixed(q.a,raw.a),l:mixed(q.l,raw.l)}}
+   lock.odd=gap>.22?lock.odd+1:0; // a sudden different answer is ignored while the skin still matches, unless it lasts
+   if(lock.age<8&&gap>.25){lock.age=0;seen=1}
+   else if(lock.odd&&lock.odd<10&&f.match>.9)p=q;
+   else if(gap<.5){const g=Math.max(lock.age<20?.08:.005,trust,Math.min(1,(gap-.2)*3)),mixed=(a,b)=>a+(b-a)*g;p={x:mixed(q.x,raw.x),y:mixed(q.y,raw.y),a:mixed(q.a,raw.a),l:mixed(q.l,raw.l)}}
   }
   lock.match=f?f.match:0;
  }
@@ -933,56 +943,70 @@ function lockPalm(src,raw,P,K){
    so that part is held almost still. Small 3D turns below what the tracker can really tell are ignored; clear
    ones turn the ring. */
 // squared: slow drifts of the model are ignored, a finger that really moves is followed at once
-const F={u:new OneEuro(.05,14,2,2),v:new OneEuro(.05,14,2,2),b:new OneEuro(.05,5,2,2),s:new OneEuro(.05,14,2,2),roll:new OneEuro(.35,.7),tilt:new OneEuro(.35,.7)};
+const F={u:new OneEuro(.05,14,2,2),v:new OneEuro(.05,14,2,2),b:new OneEuro(.05,5,2,2),s:new OneEuro(.05,14,2,2),roll:new OneEuro(.6,1.6),tilt:new OneEuro(.35,.7)};
 const near=(a,ref)=>ref===null?a:a-Math.round((a-ref)/(2*Math.PI))*2*Math.PI,quiet=(v,z)=>Math.sign(v)*Math.max(0,Math.abs(v)-z);
 let seen=0;
 function applyHand(lm,wl,src,mirror,now=performance.now(),label='',sure=1){
- const vw=src.width,vh=src.height,palm=isPalm(lm,label,sure),K=1280/Math.max(vw,vh);
+ const vw=src.width,vh=src.height,K=1280/Math.max(vw,vh);
  const P=i=>new THREE.Vector2(lm[i].x*vw*K,lm[i].y*vh*K),w3=i=>new THREE.Vector3(wl[i].x,-wl[i].y,-wl[i].z);
- if(!sm.init){for(const k in F)F[k].reset();sm.wide=1;sm.off=0;sm.mates=null;sm.skin=null;seen=0;lock.pose=lock.pts=null;lock.age=0;sm.init=true}
+ if(!sm.init){for(const k in F)F[k].reset();sm.wide=1;sm.off=0;sm.mates=null;sm.skin=null;seen=0;lock.pose=lock.pts=null;lock.age=lock.odd=0;sm.init=true}
  // the palm: middle, direction and length
  const p0=P(0),p5=P(5),p9=P(9),p13=P(13),p14=P(14),p15=P(15),p17=P(17),top=p5.clone().add(p9).add(p13).add(p17).multiplyScalar(.25);
  const O=top.clone().multiplyScalar(.8).addScaledVector(p0,.2),pa=Math.atan2(top.y-p0.y,top.x-p0.x),len=Math.max(20,top.distanceTo(p0));
  // the finger: use its longer, steadier line when it is straight
  const ab=p14.clone().sub(p13),bc=p15.clone().sub(p14),bend=Math.abs(Math.atan2(ab.x*bc.y-ab.y*bc.x,ab.dot(bc))),mix=Math.max(0,1-bend/.35)*.7;
  const dv=ab.clone().normalize().multiplyScalar(1-mix).addScaledVector(p15.clone().sub(p13).normalize(),mix),dir=Math.atan2(dv.y,dv.x);
+ // size of the hand in the picture, from its real proportions, so it does not shrink when the knuckles line up side-on
+ let q2=0,q3=0;for(const[i,j]of[[0,5],[0,9],[0,13],[0,17],[5,17],[13,14],[9,10],[17,18]]){q2+=P(i).distanceToSquared(P(j));const v=w3(i).sub(w3(j));q3+=v.x*v.x+v.y*v.y}
+ const scale=Math.sqrt(q2/Math.max(q3,1e-9)),sign=backSign(label,sure);
+ // How far the hand is turned about this finger, two ways: from its 3D points, and from how wide the row of
+ // knuckles looks in the picture (full width = flat, a line = side-on). Near flat the flatter answer wins,
+ // because the 3D points tend to overstate a turn.
+ const along=new THREE.Vector3(Math.cos(dir),-Math.sin(dir),0),toCam=new THREE.Vector3(0,0,1),back=new THREE.Vector3().crossVectors(w3(5).sub(w3(0)),w3(17).sub(w3(0))).normalize().multiplyScalar(sign);
+ back.addScaledVector(along,-back.dot(along));
+ const row=w3(17).sub(w3(5)),axis=w3(14).sub(w3(13)).normalize(),span=row.addScaledVector(axis,-row.dot(axis)).length()*scale,wide2=(p17.x-p5.x)*Math.sin(dir)-(p17.y-p5.y)*Math.cos(dir),seen2=sign*wide2/Math.max(span,1);
+ const t3=Math.atan2(new THREE.Vector3().crossVectors(toCam,back).dot(along),toCam.dot(back)),flat=Math.acos(Math.max(-1,Math.min(1,seen2))),off=v=>Math.min(v,Math.PI-v),deep=Math.abs(t3),[lo,hi]=off(flat)<off(deep)?[flat,deep]:[deep,flat];
+ const t2=Math.sign(t3)*(lo+(hi-lo)*.6*Math.max(0,Math.min(1,(off(lo)-.6)*2))); // clearly side-on in both: meet in between
+ const was=F.roll.x??0,t0=back.length()>.25?settle(t2):was,turn=F.roll.f(near(t0,F.roll.x),now);
+ const face=Math.cos(turn),edge=1-face*face,busy=Math.min(1,Math.max(0,Math.abs(near(t0,turn)-turn)-.2)*2.5+Math.max(0,Math.abs(turn-was)-.03)*12);palmSide=face<0;
+ const flatW=(p13.distanceTo(p9)+p13.distanceTo(p17))/2,trueW=(w3(13).distanceTo(w3(9))+w3(13).distanceTo(w3(17)))/2*scale,guess=(flatW+(trueW-flatW)*Math.min(1,edge*1.6))*.84;
  // past the web between the fingers and below the middle joint; the crease starts further up on the palm side
- const guess=(p13.distanceTo(p9)+p13.distanceTo(p17))/2*.84,c=p13.clone().lerp(p14,palm?.74:.61),side=new THREE.Vector2(Math.sin(dir),-Math.cos(dir));
- if(seen++%2===0||seen<8){try{const e=findEdges(src,c.x/K,c.y/K,dir,guess/K),g=e.sure*(seen<8?.5:.1);sm.wide+=(e.wide-sm.wide)*g;sm.off+=(e.off-sm.off)*g;sm.skin=e.skin}catch(e){}}
- c.addScaledVector(side,sm.off*guess);
+ const c=p13.clone().lerp(p14,.675-.065*face),side=new THREE.Vector2(Math.sin(dir),-Math.cos(dir));
+ if((seen++%2===0||seen<8)&&edge<.3){try{const e=findEdges(src,c.x/K,c.y/K,dir,guess/K),g=e.sure*(seen<8?.5:.1);sm.wide+=(e.wide-sm.wide)*g;sm.off+=(e.off-sm.off)*g;sm.skin=e.skin}catch(e){}}
+ c.addScaledVector(side,sm.off*guess*Math.abs(face));
  // where the ring is on the hand, held firmly, then carried by the hand's own pixels
- const{x:ox,y:oy,a,l}=lockPalm(src,{x:O.x,y:O.y,a:pa,l:len},P,K);
+ const{x:ox,y:oy,a,l}=lockPalm(src,{x:O.x,y:O.y,a:pa,l:len},P,K,Math.max(.3*busy,.01*edge));
  const e=c.sub(new THREE.Vector2(ox,oy)).rotateAround(new THREE.Vector2(),-a).divideScalar(l);
  // settle quickly, then hold; but the further the ring is from where it belongs, the faster it goes back
  const want={u:e.x,v:e.y,b:near(dir-a,F.b.x),s:guess*sm.wide/l},miss=F.u.x===null?0:Math.hypot(want.u-F.u.x,want.v-F.v.x);
- const rest=.05+1.2*Math.exp(-seen/8);
- F.u.minCut=F.v.minCut=rest+Math.max(0,miss-.028)*45;
+ const rest=.05+1.2*Math.exp(-seen/8)+3*busy;
+ F.u.minCut=F.v.minCut=rest+Math.max(0,miss-.028-.14*edge)*45;F.u.beta=F.v.beta=14*(1-.9*edge); // side-on, the model's idea of the finger wanders
  F.b.minCut=rest+Math.max(0,Math.abs(want.b-(F.b.x??want.b))-.08)*12;
  F.s.minCut=rest+Math.max(0,Math.abs(want.s/(F.s.x??want.s)-1)-.07)*15;
  const u=F.u.f(e.x,now),v=F.v.f(e.y,now),rel=F.b.f(near(dir-a,F.b.x),now),size=F.s.f(guess*sm.wide/l,now);
- const pos=new THREE.Vector2(u,v).multiplyScalar(l).rotateAround(new THREE.Vector2(),a).add(new THREE.Vector2(ox,oy)),ang=a+rel;
- // turning in depth: how far the finger leans towards the camera, and how far the hand is rolled
- const m=mirror?-1:1,z0=new THREE.Vector3(Math.cos(ang),-Math.sin(ang),0),lean=w3(14).sub(w3(13)).normalize().z;
- let n=new THREE.Vector3().crossVectors(w3(5).sub(w3(0)),w3(17).sub(w3(0))).normalize();if(n.z<0)n.negate();n.addScaledVector(z0,-n.dot(z0)).normalize();
- const y0=new THREE.Vector3(0,0,1),turn=Math.atan2(new THREE.Vector3().crossVectors(y0,n).dot(z0),y0.dot(n));
- const tilt=THREE.MathUtils.clamp(F.tilt.f(quiet(lean,.2)*.6,now),-.25,.25),roll=THREE.MathUtils.clamp(F.roll.f(quiet(turn,.35)*.45,now),-.16,.16)*m;
- // to the screen
+ const ang=a+rel,pos=new THREE.Vector2(u,v).multiplyScalar(l).rotateAround(new THREE.Vector2(),a).add(new THREE.Vector2(ox,oy));
+ // how far the finger leans towards the camera; small leans are below what the tracker can really tell
+ const lean=w3(14).sub(w3(13)).normalize().z,tilt=THREE.MathUtils.clamp(F.tilt.f(quiet(lean,.2)*.6,now),-.25,.25);
+ sm.hold={u,v,rel,size,turn,tilt};
+ // the fingers on both sides, at their real depth: they hide the parts of the ring that are behind them
+ const zRing=w3(13).lerp(w3(14),.65).z,k0=.15+.4*busy,now2=[[9,10,.98],[17,18,.86]].map(([i,j,r])=>{const A=P(i),B=P(j),d=B.clone().sub(A),t=THREE.MathUtils.clamp(pos.clone().sub(A).dot(d)/d.lengthSq(),0,1.5);
+  return{v:A.addScaledVector(d,t).sub(pos).divideScalar(size*l),z:(w3(i).lerp(w3(j),t).z-zRing)*scale/(size*l)*edge,a:Math.atan2(d.y,d.x),r}});
+ if(!sm.mates)sm.mates=now2;
+ sm.mates.forEach((o,i)=>{const t=now2[i];o.v.lerp(t.v,k0);o.z+=(t.z-o.z)*k0;o.a+=(near(t.a,o.a)-o.a)*k0});sm.matesAt=a;
+ seat({x:ox,y:oy,a,l},src,K,mirror);
+}
+// put the ring and its hidden neighbours on the screen for a given pose of the hand
+function seat(p,src,K,mirror){
+ const{u,v,rel,size,turn,tilt}=sm.hold,o0=new THREE.Vector2(),pos=new THREE.Vector2(u,v).multiplyScalar(p.l).rotateAround(o0,p.a).add(new THREE.Vector2(p.x,p.y)),ang=p.a+rel,m=mirror?-1:1,vw=src.width,vh=src.height;
  const W=ar.clientWidth,H=ar.clientHeight,s=Math.max(W/vw,H/vh)/K,sx=x=>{const q=x*s+(W-vw*K*s)/2;return mirror?W-q:q},sy=y=>y*s+(H-vh*K*s)/2;
  const q=Math.sqrt(1-tilt*tilt),zA=new THREE.Vector3(Math.cos(ang)*m*q,-Math.sin(ang)*q,tilt),yA=new THREE.Vector3(0,0,1).addScaledVector(zA,-zA.z).normalize();
- if(palm)yA.negate(); // palm towards the camera: the stone is on the far side, hidden by the finger; you see the band
- yA.applyAxisAngle(zA,roll);
- const mm=size*l*s/FINGER_D;
- anchor.position.set(sx(pos.x),-sy(pos.y),0);anchor.scale.setScalar(mm);anchor.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(yA,zA),yA,zA));anchor.visible=true;
- // the fingers on both sides hide the ends of the band where they press against it
- const mates_=[[9,10,.98],[17,18,.86]].map(([i,j,r])=>{const A=P(i),B=P(j),d=B.clone().sub(A),t=THREE.MathUtils.clamp(pos.clone().sub(A).dot(d)/d.lengthSq(),0,1.5);
-  return{v:A.addScaledVector(d,t).sub(pos).divideScalar(size*l),a:Math.atan2(d.y,d.x),r}});
- if(!sm.mates)sm.mates=mates_;
- sm.mates.forEach((o,i)=>{const t=mates_[i];o.v.lerp(t.v,.15);o.a+=(near(t.a,o.a)-o.a)*.15;
-  const min=(1+o.r)/2*.985,dist=Math.max(o.v.length(),.01),k=Math.max(1,min/dist)*size*l,b=mates.children[i];
-  b.position.set(sx(pos.x+o.v.x*k),-sy(pos.y+o.v.y*k),0);b.scale.set(mm*o.r,mm,mm*o.r);b.rotation.z=Math.atan2(-Math.sin(o.a),Math.cos(o.a)*m)-Math.PI/2});
- mates.visible=true;
-}
-function takePhoto(){
+ yA.applyAxisAngle(zA,turn*m); // the stone goes round with the back of the hand; the finger hides whatever is behind it
+ const w=size*p.l,mm=w*s/FINGER_D,spin=p.a-sm.matesAt;
+ anchor.position.set(sx(pos.x),-sy(pos.y),0);anchor.scale.setScalar(mm);anchor.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(yA,zA),yA,zA));
+ sm.mates.forEach((o,i)=>{const min=(1+o.r)/2*.985,k=Math.max(1,min/Math.max(Math.hypot(o.v.x,o.v.y,o.z),.01))*w,b=mates.children[i],d=o.v.clone().rotateAround(o0,spin),t=o.a+spin;
+  b.position.set(sx(pos.x+d.x*k),-sy(pos.y+d.y*k),o.z*k*s);b.scale.set(mm*o.r,mm,mm*o.r);b.rotation.z=Math.atan2(-Math.sin(t),Math.cos(t)*m)-Math.PI/2});
+ anchor.visible=mates.visible=seen>3; // wait for a steady reading
+}function takePhoto(){
  const W=cv.width,H=cv.height,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
  const vw=frame.width,vh=frame.height,s=Math.max(W/vw,H/vh);
  x.save();if(vid.dataset.mirror){x.translate(W,0);x.scale(-1,1)}x.drawImage(frame,(W-vw*s)/2,(H-vh*s)/2,vw*s,vh*s);x.restore();
@@ -1051,10 +1075,10 @@ function draw(){
 update('shape');$('loading').remove();requestAnimationFrame(loop);
 // for debugging in the browser console; testHand() shows the try-on with a sample hand (no camera needed)
 window.DTOOL={diamondUniforms,renderer,occluder,get quality(){return quality},get cost(){return cost},snap(x,y=0,s=1){rotX=x;rotY=y;target=null;setDetail(1,s);draw();dirty=true;return cv.toDataURL()},
- F,lock,get sm(){return sm},
+ F,lock,applyHand,get sm(){return sm},get marker(){return landmarker},draw3(){renderer.render(arScene,arCam)},
  async testFrame(src,now,mirror=false){if(!arOn){arOn=true;ar.classList.add('open');ar.insertBefore(cv,ar.querySelector('.bar'));if(st.wear!==1){st.wear=1;update('wear')}anchor.add(pivot);placeForAR();resize();await loadLandmarker()}
   frame.classList.toggle('mirror',mirror);frame.width=src.width;frame.height=src.height;fctx.drawImage(src,0,0);seeHand(frame,now,mirror);renderer.render(arScene,arCam);
-  return{x:anchor.position.x,y:anchor.position.y,mm:anchor.scale.x,q:anchor.quaternion.toArray(),wide:sm.wide,off:sm.off,palm:palmSide,ms:detMs}},
+  return{x:anchor.position.x,y:anchor.position.y,mm:anchor.scale.x,shown:anchor.visible,q:anchor.quaternion.toArray(),wide:sm.wide,off:sm.off,palm:palmSide,ms:detMs}},
  close:()=>closeAR()};
 </script>
 </body>
