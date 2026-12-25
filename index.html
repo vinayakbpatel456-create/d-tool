@@ -150,6 +150,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
   <div class="hint" id="arHint">Starting the camera…</div>
   <div class="bottom">
     <button class="pill" id="arPrev">‹ Shape</button>
+    <button class="pill on" id="arRetry" hidden>Restart camera</button>
     <button class="pill" id="arShot">Take photo</button>
     <button class="pill" id="arNext">Shape ›</button>
   </div>
@@ -604,12 +605,45 @@ async function loadLandmarker(){
  try{landmarker=await HandLandmarker.createFromOptions(files,opts('GPU'))}catch(e){landmarker=await HandLandmarker.createFromOptions(files,opts('CPU'))}
  return landmarker;
 }
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let camBusy=false,hintHold=0;
+function stopCamera(){if(stream)stream.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null;vid.srcObject=null;anchor.visible=false;sm.init=false}
+// Most phones run one camera at a time and need a moment to let go of the first, so a start can fail
+// once and work a moment later: try again, then ask for less.
 async function startCamera(){
- if(stream)stream.getTracks().forEach(t=>t.stop());
- stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},audio:false});
- vid.srcObject=stream;await vid.play();
- const s=stream.getVideoTracks()[0].getSettings();
+ stopCamera();
+ const want=[{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},{facingMode:{ideal:facing}}];
+ let got=null,err=null;
+ for(let i=0;i<want.length&&!got;i++){
+  if(i)await wait(400*i);
+  if(!arOn)return;
+  try{got=await navigator.mediaDevices.getUserMedia({video:want[i],audio:false})}catch(e){err=e;if(e.name==='NotAllowedError')break}
+ }
+ if(!got)throw err;
+ if(!arOn){got.getTracks().forEach(t=>t.stop());return} // closed while starting
+ stream=got;lastVT=-1;vid.srcObject=stream;
+ try{await vid.play()}catch(e){if(e.name!=='AbortError')throw e}
+ const track=stream.getVideoTracks()[0],s=track.getSettings();
+ track.onended=()=>{if(arOn&&!camBusy)cameraLost('The camera stopped.')}; // another app took it, or the phone slept
+ $('arRetry').hidden=true;
+ navigator.mediaDevices.enumerateDevices().then(d=>{$('arFlip').hidden=d.filter(x=>x.kind==='videoinput').length<2}).catch(()=>{});
  const mirror=s.facingMode?s.facingMode==='user':facing==='user';vid.classList.toggle('mirror',mirror);vid.dataset.mirror=mirror?'1':'';
+}
+const HAND_HINT='Hold your hand flat under the camera, back of the hand facing the phone, fingers spread a little.';
+const camWhy=e=>e&&e.name==='NotAllowedError'?'Camera access was blocked. Allow the camera for this site in your browser settings, then tap Restart camera.':e&&e.name==='NotReadableError'?'Another app or tab is using the camera. Close it, then tap Restart camera.':'The camera did not start. Tap Restart camera to try again.';
+// never leave a frozen picture with a ring on it: clear it, say why, and offer a way back
+function cameraLost(msg){stopCamera();hint.hidden=false;hint.textContent=msg+(msg.includes('Restart')?'':' Tap Restart camera to carry on.');$('arRetry').hidden=false}
+async function switchTo(next){
+ if(camBusy)return;camBusy=true;$('arFlip').disabled=$('arRetry').disabled=true;
+ const before=facing;facing=next;hint.hidden=false;hint.textContent='Starting the camera…';
+ try{await startCamera();if(arOn){await loadLandmarker();hint.textContent=HAND_HINT}}
+ catch(e){
+  if(before===next)cameraLost(camWhy(e));
+  else{facing=before;
+   try{await startCamera();hintHold=performance.now()+2500;hint.hidden=false;hint.textContent='The other camera is not available, so you are back on this one.'}
+   catch(e2){cameraLost(camWhy(e2))}}
+ }
+ camBusy=false;$('arFlip').disabled=$('arRetry').disabled=false;
 }
 async function openAR(){
  if(!navigator.mediaDevices?.getUserMedia){alert('This browser cannot open the camera. Try Chrome or Safari on your phone.');return}
@@ -618,32 +652,34 @@ async function openAR(){
  if(st.wear!==1){st.wear=1;update('wear')}
  ar.insertBefore(cv,ar.querySelector('.bar'));
  anchor.add(pivot);placeForAR();resize();
+ if(camBusy)return;camBusy=true;$('arRetry').hidden=true;
  try{
   await startCamera();
-  hint.textContent='Loading hand tracking…';
-  await loadLandmarker();
-  hint.textContent='Hold your hand flat under the camera, back of the hand facing the phone, fingers spread a little.';
- }catch(e){
-  hint.textContent=e&&e.name==='NotAllowedError'?'Camera access was blocked. Allow the camera for this site in your browser settings, then try again.':'Could not start the camera or hand tracking. Check your connection and try again.';
- }
+  if(arOn){hint.textContent='Loading hand tracking…';
+   try{await loadLandmarker();hint.textContent=HAND_HINT}catch(e){hint.textContent='Could not load hand tracking. Check your connection, then tap Restart camera.';$('arRetry').hidden=false}}
+ }catch(e){cameraLost(camWhy(e))}
+ camBusy=false;
 }
 function closeAR(){
  arOn=false;ar.classList.remove('open');document.body.style.overflow='';
- if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+ stopCamera();
  stage.insertBefore(cv,stage.querySelector('.tools'));
  root.add(pivot);anchor.visible=false;sm.init=false;diamondUniforms.envIntensity.value=1;diamondUniforms.envMap.value=ENV_RT.texture;metalMat.envMapIntensity=1.25;fit();resize();
 }
 $('tryon').onclick=openAR;$('arClose').onclick=closeAR;
-$('arFlip').onclick=async()=>{facing=facing==='environment'?'user':'environment';sm.init=false;try{await startCamera()}catch(e){hint.hidden=false;hint.textContent='Could not switch camera.'}};
+$('arFlip').onclick=()=>switchTo(facing==='environment'?'user':'environment');
+$('arRetry').onclick=()=>switchTo(facing);
+// coming back from another app: phones often end the camera while you are away
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&arOn&&!camBusy&&stream&&stream.getVideoTracks()[0].readyState==='ended')switchTo(facing)});
 $('arPrev').onclick=()=>step(-1);$('arNext').onclick=()=>step(1);
 $('arShot').onclick=()=>{wantShot=true};
 
 function trackHand(now){
- if(!landmarker||vid.readyState<2||vid.currentTime===lastVT)return;
+ if(!landmarker||!stream||vid.readyState<2||vid.currentTime===lastVT)return;
  lastVT=vid.currentTime;
  const r=landmarker.detectForVideo(vid,now);
- if(!r.landmarks||!r.landmarks.length){if(now-lastSeen>350){anchor.visible=false;sm.init=false;palmScore=0;palmSide=false;hint.hidden=false;hint.textContent='Hold your hand flat under the camera, back of the hand facing the phone, fingers spread a little.'}return}
- lastSeen=now;hint.hidden=true;
+ if(!r.landmarks||!r.landmarks.length){if(now-lastSeen>350){anchor.visible=false;sm.init=false;palmScore=0;palmSide=false;hint.hidden=false;if(now>hintHold)hint.textContent=HAND_HINT}return}
+ lastSeen=now;if(now>hintHold)hint.hidden=true;
  const hd=(r.handedness||r.handednesses||[])[0];
  applyHand(r.landmarks[0],r.worldLandmarks[0],!!vid.dataset.mirror,vid.videoWidth,vid.videoHeight,now,hd&&hd[0]?hd[0].categoryName:'',hd&&hd[0]?hd[0].score:0);
  // match the stone's brightness to the room the camera sees, so it doesn't look pasted on
@@ -724,7 +760,7 @@ function loop(now){
  if(arOn){
   trackHand(now);
   renderer.render(arScene,arCam);
-  if(wantShot){wantShot=false;takePhoto()}
+  if(wantShot){wantShot=false;if(stream)takePhoto()}
  }else{
   if(target){rotX+=(target[0]-rotX)*.12;rotY+=(target[1]-rotY)*.12}
   else if(!dragging){if(auto)vY+=(.006-vY)*.03;else vY*=.94;rotY+=vY}
