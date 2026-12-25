@@ -63,8 +63,8 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 /* ---- try-on (camera) ---- */
 #ar{position:fixed;inset:0;z-index:50;background:#000;display:none;touch-action:none}
 #ar.open{display:block}
-#ar video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#ar video.mirror{transform:scaleX(-1)}
+#ar video{position:absolute;inset:0;width:100%;height:100%;opacity:0}#ar #frame{object-fit:cover}
+#frame.mirror{transform:scaleX(-1)}
 #ar canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:default}
 #ar .bar{position:absolute;left:0;right:0;top:0;padding:max(14px,env(safe-area-inset-top)) 14px 14px;display:flex;justify-content:space-between;gap:8px;z-index:2;background:linear-gradient(#0009,#0000)}
 #ar .bottom{position:absolute;left:0;right:0;bottom:0;padding:14px 14px max(18px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;flex-wrap:wrap;z-index:2;background:linear-gradient(#0000,#0009)}
@@ -148,6 +148,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 
 <div id="ar" role="dialog" aria-label="Try the ring on your hand">
   <video id="vid" playsinline muted></video>
+  <canvas id="frame"></canvas>
   <div class="bar">
     <button class="pill" id="arClose">✕ Close</button>
     <span class="spec" id="arSpec"></span>
@@ -350,7 +351,7 @@ const MAX_INC=24,MAX_FACETS=112,vec4s=(n=MAX_INC)=>({value:Array.from({length:n}
 const diamondUniforms={
  facets:vec4s(MAX_FACETS),facetCount:{value:0},twin:{value:false},bounces:{value:7},samples:{value:1},
  ior:{value:2.418},aberration:{value:.0075},absorb:{value:new THREE.Vector3()},mmScale:{value:3.25},
- uWorld:{value:new THREE.Matrix4()},uWorldInv:{value:new THREE.Matrix4()},envIntensity:{value:1},head:{value:1},
+ uWorld:{value:new THREE.Matrix4()},uWorldInv:{value:new THREE.Matrix4()},envIntensity:{value:1},tint:{value:new THREE.Vector3(1,1,1)},head:{value:1},
  incPos:vec4s(),incN:vec4s(),incT:vec4s(),incCount:{value:0}};
 const diamondMat=new THREE.ShaderMaterial({
  uniforms:diamondUniforms,
@@ -359,7 +360,7 @@ const diamondMat=new THREE.ShaderMaterial({
   void main(){vec4 wp=modelMatrix*vec4(position,1.);vWorldPosition=wp.xyz;vWorldNormal=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*wp;}`,
  fragmentShader:`
   uniform vec4 facets[${MAX_FACETS}]; uniform int facetCount; uniform bool twin; uniform int bounces; uniform int samples; uniform float ior; uniform float aberration;
-  uniform vec3 absorb; uniform float mmScale; uniform mat4 uWorld; uniform mat4 uWorldInv; uniform float envIntensity; uniform float head;
+  uniform vec3 absorb; uniform float mmScale; uniform mat4 uWorld; uniform mat4 uWorldInv; uniform float envIntensity; uniform vec3 tint; uniform float head;
   varying vec3 vWorldPosition; varying vec3 vWorldNormal;
 
   // The room, as a diamond photographer lights it. Around the camera: a dark centre (the lens and the
@@ -476,7 +477,7 @@ const diamondMat=new THREE.ShaderMaterial({
    vec3 col=vec3(room(r).r,room(g).g,room(b).b)*exp(-absorb*dist*mmScale);
    col=mix(col,vec3(mix(.95,.3,smoothstep(.3,.7,col.g))),fine); col=col*keep+vec3(add);
    float F0=.172, c=clamp(dot(-rd,n),0.,1.), fr=F0+(1.-F0)*pow(1.-c,5.);
-   return mix(col,room(reflect(rd,n)),fr)*envIntensity;
+   return mix(col,room(reflect(rd,n)),fr)*envIntensity*tint;
   }
   void main(){
    vec3 n=normalize(vWorldNormal);
@@ -603,8 +604,8 @@ function buildSetting(){
   const ball=new THREE.Mesh(new THREE.SphereGeometry(pr*1.25,14,10),metalMat);ball.position.copy(tip);setting.add(ball)});
  const basket=new THREE.Mesh(new THREE.TorusGeometry(Math.max(.9,s*.45),pr*.8,10,48),metalMat);basket.rotation.x=Math.PI/2;basket.position.y=culY*.55;setting.add(basket);
  if(w==='Ring'){
-  const tube=.9,Rb=FINGER_D/2+tube;bandCenterY=baseY-Rb+tube*.6;
-  const band=new THREE.Mesh(new THREE.TorusGeometry(Rb,tube,24,160),metalMat);band.scale.z=1.4;band.position.y=bandCenterY;setting.add(band);
+  const tube=.82,Rb=FINGER_D/2+tube;bandCenterY=baseY-Rb+tube*.6;
+  const band=new THREE.Mesh(new THREE.TorusGeometry(Rb,tube,24,160),metalMat);band.scale.z=1.45;band.position.y=bandCenterY;setting.add(band);
   setting.add(rod(new THREE.Vector3(0,baseY,0),new THREE.Vector3(0,bandCenterY+Rb-tube*.4,0),pr*1.6));
  }else if(w==='Pendant'){
   let zmin=0;outline(sh.id,180).forEach(p=>zmin=Math.min(zmin,p[1]*Rf(Math.atan2(p[1],p[0]))/Math.max(Math.hypot(p[0],p[1]),1e-6)));
@@ -695,12 +696,11 @@ const arScene=new THREE.Scene();arScene.environment=envPM;
 // gets real per-pixel light paths like in the viewer instead of one flat direction
 const arCam=new THREE.PerspectiveCamera(40,1,1,20000);
 // One Euro filter: smooths small jitter but follows fast movement without lag
-class OneEuro{constructor(minCut,beta){this.minCut=minCut;this.beta=beta;this.x=null;this.dx=0;this.t=0}
+class OneEuro{constructor(minCut,beta,dcut=1,power=1){this.minCut=minCut;this.beta=beta;this.dcut=dcut;this.power=power;this.x=null;this.dx=0;this.t=0}
  a(cut,dt){const tau=1/(2*Math.PI*cut);return 1/(1+tau/dt)}
  reset(){this.x=null}
  f(x,t){if(this.x===null){this.x=x;this.t=t;this.dx=0;return x}const dt=Math.max(.001,(t-this.t)/1000);this.t=t;
-  this.dx+=this.a(1,dt)*((x-this.x)/dt-this.dx);this.x+=this.a(this.minCut+this.beta*Math.abs(this.dx),dt)*(x-this.x);return this.x}}
-const fx=new OneEuro(1.4,.006),fy=new OneEuro(1.4,.006),fs=new OneEuro(.8,.25);
+  this.dx+=this.a(this.dcut,dt)*((x-this.x)/dt-this.dx);this.x+=this.a(this.minCut+this.beta*Math.abs(this.dx)**this.power,dt)*(x-this.x);return this.x}}
 let lumaT=0;const lumaC=document.createElement('canvas');lumaC.width=lumaC.height=16;const lumaX=lumaC.getContext('2d',{willReadFrequently:true});
 const anchor=new THREE.Group();arScene.add(anchor);anchor.visible=false;
 // an invisible finger: it hides the back of the band so the ring sits ON the finger, not over it
@@ -709,7 +709,13 @@ occluder.rotation.x=Math.PI/2;occluder.renderOrder=-1;anchor.add(occluder);
 // a soft contact shadow where the band presses on the skin (wider than the band, so it shows at its edges)
 const contact=new THREE.Mesh(new THREE.TorusGeometry(FINGER_D/2+.25,1.15,16,96),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.28,depthWrite:false}));
 contact.scale.z=1.6;contact.renderOrder=0;anchor.add(contact);
-const sm={p:new THREE.Vector3(),s:1,q:new THREE.Quaternion(),init:false};
+// the soft shadow the stone and its claws throw on the finger
+{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,6,32,32,31);g.addColorStop(0,'rgba(0,0,0,.38)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(11,11),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(.3,FINGER_D/2+.1,-.5);anchor.add(m)}
+// invisible neighbours: the middle and little finger, so the band tucks between them
+const mates=new THREE.Group();mates.visible=false;arScene.add(mates);
+for(let i=0;i<2;i++){const m=new THREE.Mesh(new THREE.CylinderGeometry(FINGER_D/2,FINGER_D/2,60,28),occluder.material);m.renderOrder=-1;mates.add(m)}
+const sm={init:false};
 
 function placeForAR(){pivot.position.set(0,-bandCenterY,0);diamondUniforms.head.value=.75;setting.visible=true}
 async function loadLandmarker(){
@@ -724,7 +730,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let camBusy=false,hintHold=0,lastTrack=0;
 // face-login (infrared) and depth sensors also show up as cameras, but give no usable picture
 const notReal=l=>/\bir\b|infrared|depth/i.test(l||'');
-function stopCamera(){if(stream)stream.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null;vid.srcObject=null;anchor.visible=false;sm.init=false}
+function stopCamera(){if(stream)stream.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null;vid.srcObject=null;anchor.visible=mates.visible=false;sm.init=false;$('frame').width=$('frame').width}
 // Most phones run one camera at a time and need a moment to let go of the first, so a start can fail
 // once and work a moment later: try again, then ask for less.
 async function startCamera(){
@@ -746,7 +752,7 @@ async function startCamera(){
  const track=stream.getVideoTracks()[0],s=track.getSettings();
  track.onended=()=>{if(arOn&&!camBusy)cameraLost('The camera stopped. Tap Restart camera to carry on.')}; // another app took it, or the phone slept
  $('arRetry').hidden=$('arCopy').hidden=true;
- const mirror=s.facingMode?s.facingMode==='user':facing==='user';vid.classList.toggle('mirror',mirror);vid.dataset.mirror=mirror?'1':'';
+ const mirror=s.facingMode?s.facingMode==='user':facing==='user';$('frame').classList.toggle('mirror',mirror);vid.dataset.mirror=mirror?'1':'';
 }
 const HAND_HINT='Hold your hand flat under the camera, back of the hand facing the phone, fingers spread a little.';
 // Only the person can allow a camera, and only in the browser, so say exactly where to click.
@@ -793,7 +799,7 @@ function closeAR(){
  arOn=false;ar.classList.remove('open');document.body.style.overflow='';
  stopCamera();
  stage.insertBefore(cv,stage.querySelector('.tools'));
- root.add(pivot);anchor.visible=false;sm.init=false;diamondUniforms.envIntensity.value=1;diamondUniforms.head.value=1;quality=1.6;turn=0;gaps=[];metalMat.envMapIntensity=1.5;fit();resize();
+ root.add(pivot);anchor.visible=false;sm.init=false;diamondUniforms.envIntensity.value=1;roomTint.set(1,1,1);metalMat.emissive.set(0);diamondUniforms.head.value=1;quality=1.6;turn=0;gaps=[];metalMat.envMapIntensity=1.5;fit();resize();
 }
 $('tryon').onclick=openAR;$('arClose').onclick=closeAR;
 $('arFlip').onclick=()=>switchTo(facing==='environment'?'user':'environment');
@@ -804,20 +810,36 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&arOn&&!ca
 $('arPrev').onclick=()=>step(-1);$('arNext').onclick=()=>step(1);
 $('arShot').onclick=()=>{wantShot=true};
 
+/* One camera frame at a time: freeze the frame, find the hand in it, place the ring, and show both together.
+   Showing the very frame that was measured is what stops the ring sliding behind a moving hand. */
+const frame=$('frame'),fctx=frame.getContext('2d');let detMs=20;
 function trackHand(now){
- if(!landmarker||!stream||vid.readyState<2||vid.currentTime===lastVT||now-lastTrack<38)return;
- lastTrack=now;
- lastVT=vid.currentTime;
- const r=landmarker.detectForVideo(vid,now);
- if(!r.landmarks||!r.landmarks.length){if(now-lastSeen>350){anchor.visible=false;sm.init=false;palmScore=0;palmSide=false;hint.hidden=false;if(now>hintHold)hint.textContent=HAND_HINT}return}
+ if(!stream||vid.readyState<2||vid.currentTime===lastVT||now-lastTrack<Math.max(24,detMs*1.25))return false;
+ lastTrack=now;lastVT=vid.currentTime;
+ if(frame.width!==vid.videoWidth||frame.height!==vid.videoHeight){frame.width=vid.videoWidth;frame.height=vid.videoHeight}
+ fctx.drawImage(vid,0,0);
+ return landmarker?seeHand(frame,now,!!vid.dataset.mirror):true;
+}
+function seeHand(src,now,mirror){
+ const t=performance.now(),r=landmarker.detectForVideo(src,now);detMs+=(performance.now()-t-detMs)*.1;
+ if(!r.landmarks||!r.landmarks.length){if(now-lastSeen>350){anchor.visible=mates.visible=false;sm.init=false;palmScore=0;palmSide=false;hint.hidden=false;if(now>hintHold)hint.textContent=HAND_HINT}return true}
  lastSeen=now;if(now>hintHold)hint.hidden=true;
  const hd=(r.handedness||r.handednesses||[])[0];
- applyHand(r.landmarks[0],r.worldLandmarks[0],!!vid.dataset.mirror,vid.videoWidth,vid.videoHeight,now,hd&&hd[0]?hd[0].categoryName:'',hd&&hd[0]?hd[0].score:0);
- // match the stone's brightness to the room the camera sees, so it doesn't look pasted on
- if(now-lumaT>500){lumaT=now;try{lumaX.drawImage(vid,0,0,16,16);const d=lumaX.getImageData(0,0,16,16).data;let L=0;for(let i=0;i<d.length;i+=4)L+=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];L/=256*255;
-  diamondUniforms.envIntensity.value=THREE.MathUtils.clamp(.75+L*1.1,.85,1.5);metalMat.envMapIntensity=.8+L*1.2}catch(e){}}
+ applyHand(r.landmarks[0],r.worldLandmarks[0],src,mirror,now,hd&&hd[0]?hd[0].categoryName:'',hd&&hd[0]?hd[0].score:0);
+ if(now-lumaT>400){lumaT=now;matchLight(src)}
+ return true;
 }
-// lm: 21 points in 0..1 image coordinates; wl: the same points in metres (MediaPipe hand model)
+// take brightness and colour from the room and the skin, so the ring looks lit by the same light
+const roomTint=diamondUniforms.tint.value;
+function matchLight(src){
+ try{
+  lumaX.drawImage(src,0,0,16,16);const d=lumaX.getImageData(0,0,16,16).data,c=[0,0,0];for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)c[k]+=d[i+k]/65280;
+  const L=.2126*c[0]+.7152*c[1]+.0722*c[2],e=THREE.MathUtils.clamp(.75+L*1.1,.85,1.5),u=diamondUniforms.envIntensity;
+  u.value+=(e-u.value)*.4;metalMat.envMapIntensity+=(1+L*1.5-metalMat.envMapIntensity)*.4;
+  roomTint.lerp(new THREE.Vector3(...c.map(v=>1+(v/Math.max(L,.05)-1)*.3)),.4);
+  if(sm.skin)metalMat.emissive.lerp(new THREE.Color().setRGB(...sm.skin,THREE.SRGBColorSpace).multiplyScalar(.13),.4); // skin glow in polished metal
+ }catch(e){}
+}
 /* Palm or back of the hand? The tracker says which hand it is; the turn from index knuckle to little-finger
    knuckle (around the wrist) then runs one way for the palm and the other way for the back. Checked against
    real photos of both sides, also mirrored and rotated. Unsure frames are ignored, and a little hysteresis
@@ -831,38 +853,139 @@ function isPalm(lm,label,sure=1){
  if(palmScore>2)palmSide=true;else if(palmScore<-2)palmSide=false;
  return palmSide;
 }
-function applyHand(lm,wl,mirror,vw,vh,now=performance.now(),label='',sure=1){
- const palm=isPalm(lm,label,sure);
- const W=ar.clientWidth,H=ar.clientHeight,s=Math.max(W/vw,H/vh),ox=(W-vw*s)/2,oy=(H-vh*s)/2;
- const sp=i=>{let x=lm[i].x*vw*s+ox;if(mirror)x=W-x;return new THREE.Vector2(x,lm[i].y*vh*s+oy)};
- const wv=i=>new THREE.Vector3(wl[i].x*(mirror?-1:1),-wl[i].y,-wl[i].z);
- const p13=sp(13),p14=sp(14),p9=sp(9),p17=sp(17);
- // where a ring sits: past the web between the fingers, below the middle joint. The knuckle point is inside
- // the hand, so this is well along the bone; on the palm side the finger's crease starts even further up.
- const pos=p13.clone().lerp(p14,palm?.76:.64);
- const knuckle=(p13.distanceTo(p9)+p13.distanceTo(p17))/2; // knuckle spacing ≈ finger width
- const pxPerMm=knuckle*.86/FINGER_D;
- // Orientation. The finger's direction ON SCREEN is very reliable, so it sets the main angle; the 3D
- // estimates (finger tilt, hand roll) are noisier, so they only add a limited lean. This keeps the band
- // wrapping across the finger instead of turning side-on.
- const d2=new THREE.Vector2(p14.x-p13.x,-(p14.y-p13.y)).normalize();
- const tilt=THREE.MathUtils.clamp(wv(14).sub(wv(13)).normalize().z*.4,-.14,.14),k=Math.sqrt(1-tilt*tilt);
- const zA=new THREE.Vector3(d2.x*k,d2.y*k,tilt).normalize();               // along the finger
- const toCam=new THREE.Vector3(0,0,1),y0=toCam.sub(zA.clone().multiplyScalar(zA.z)).normalize(); // stone towards the camera
- let n=new THREE.Vector3().crossVectors(wv(5).sub(wv(0)),wv(17).sub(wv(0))).normalize();if(n.z<0)n.negate();
- n.sub(zA.clone().multiplyScalar(n.dot(zA))).normalize();
- let roll=Math.atan2(new THREE.Vector3().crossVectors(y0,n).dot(zA),y0.dot(n));roll=THREE.MathUtils.clamp(roll*.3,-.08,.08);
- if(palm){y0.negate();roll=0} // palm towards the camera: the stone is on the far side, hidden by the finger; you see the band
- const yA=y0.applyAxisAngle(zA,roll),xA=new THREE.Vector3().crossVectors(yA,zA);
- const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA,yA,zA));
- if(!sm.init){fx.reset();fy.reset();fs.reset();sm.q.copy(q);sm.init=true}
- else{const ang=sm.q.angleTo(q);sm.q.slerp(q,THREE.MathUtils.clamp(ang/.5,.2,.85))}
- anchor.position.set(fx.f(pos.x,now),-fy.f(pos.y,now),0);anchor.scale.setScalar(fs.f(pxPerMm,now));anchor.quaternion.copy(sm.q);anchor.visible=true;
+/* The tracker gives joints, not how wide a finger is. So look at the picture itself: take a strip across the
+   finger where the ring goes and find its two edges (a change of colour, or the dark line between two
+   fingers). Returns width and sideways offset, in units of the first guess w. */
+const probe=document.createElement('canvas');probe.width=132;probe.height=16;const probeX=probe.getContext('2d',{willReadFrequently:true});
+function findEdges(src,cx,cy,dir,w){
+ const S=50,X=66;probeX.setTransform(1,0,0,1,0,0);probeX.clearRect(0,0,132,16);
+ probeX.translate(X,8);probeX.scale(S/w,S/w);probeX.rotate(Math.PI/2-dir);probeX.translate(-cx,-cy);probeX.drawImage(src,0,0);
+ const d=probeX.getImageData(0,0,132,16).data,c=[];
+ for(let x=0;x<132;x++){let r=0,g=0,b=0;for(let y=0;y<16;y++){const i=(y*132+x)*4;r+=d[i];g+=d[i+1];b+=d[i+2]}c.push([r/16,g/16,b/16])}
+ const avg=(a,b)=>{const o=[0,0,0];for(let i=a;i<=b;i++)for(let k=0;k<3;k++)o[k]+=c[i][k]/(b-a+1);return o},lum=v=>.3*v[0]+.59*v[1]+.11*v[2];
+ const side=s=>{let best=0,at=.5;const f=[];
+  for(let k=17;k<=37;k++){const x=X+s*k,a=avg(x-3,x-1),b=avg(x+1,x+3),step=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+   const crease=Math.max(0,(lum(avg(x-7,x-5))+lum(avg(x+5,x+7)))/2-lum(avg(x-1,x+1))),q=(step+1.4*crease)*Math.exp(-(((k/S-.5)/.14)**2));f[k]=q;if(q>best){best=q;at=k}}
+  let m=0,n=0;for(let k=Math.max(17,at-2);k<=Math.min(37,at+2);k++){m+=f[k]*k;n+=f[k]}return{d:n?m/n/S:.5,q:best}};
+ const L=side(-1),R=side(1),wide=L.d+R.d,sure=wide<.74||wide>1.32?0:Math.min(1,Math.min(L.q,R.q)/14);
+ return{wide,off:(R.d-L.d)/2,sure,skin:avg(X-9,X+9).map(v=>v/255)};
+}
+/* Pixel lock. The hand model finds the hand but its points jitter by about a millimetre. The skin itself does not:
+   creases, knuckles and finger edges can be matched from one frame to the next far more precisely. So the hand
+   is followed by lining up the last picture with this one (move, turn, resize), starting from the model's
+   answer, and the model only pulls gently to stop slow drift. Pose: {x,y} middle, a angle, l palm length. */
+const LOCK=224,lockC=document.createElement('canvas');lockC.width=lockC.height=LOCK;const lockX=lockC.getContext('2d',{willReadFrequently:true});
+const lock={pts:null,pose:null,age:0};
+const BONES=[[0,5],[0,9],[0,13],[0,17],[5,9],[9,13],[13,17],[5,6],[9,10],[13,14],[17,18],[13,15]];
+function greyCrop(src,p,K){ // the hand as a small grey picture; returns a reader in frame coordinates
+ const w=p.l*2.7,x0=p.x-w/2,y0=p.y-w/2,k=LOCK/w;
+ lockX.setTransform(1,0,0,1,0,0);lockX.fillStyle='#000';lockX.fillRect(0,0,LOCK,LOCK);lockX.imageSmoothingQuality='medium';lockX.setTransform(k*K,0,0,k*K,-x0*k,-y0*k);lockX.drawImage(src,0,0);
+ const d=lockX.getImageData(0,0,LOCK,LOCK).data,g=new Float32Array(LOCK*LOCK);for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=.3*d[i]+.59*d[i+1]+.11*d[i+2];
+ const b=new Float32Array(g.length); // a light blur calms camera noise
+ for(let y=1;y<LOCK-1;y++)for(let x=1;x<LOCK-1;x++){const i=y*LOCK+x;b[i]=(4*g[i]+2*(g[i-1]+g[i+1]+g[i-LOCK]+g[i+LOCK])+g[i-LOCK-1]+g[i-LOCK+1]+g[i+LOCK-1]+g[i+LOCK+1])/16}
+ return{b,x0,y0,k};
+}
+const read=(c,x,y)=>{const i=x|0,j=y|0;if(i<1||j<1||i>LOCK-3||j>LOCK-3)return NaN;const f=x-i,g=y-j,o=j*LOCK+i,b=c.b;return(b[o]*(1-f)+b[o+1]*f)*(1-g)+(b[o+LOCK]*(1-f)+b[o+LOCK+1]*f)*g};
+function remember(crop,p,P){ // sample the skin around the palm and the ring finger, in the hand's own coordinates
+ const c=Math.cos(p.a),s=Math.sin(p.a),pts=[],segs=BONES.map(([i,j])=>[P(i),P(j)]),near2=(p.l*.13)**2;
+ for(let i=0;i<46;i++)for(let j=0;j<46;j++){
+  const u=-.95+i*.044,v=-.95+j*.044,x=p.x+p.l*(u*c-v*s),y=p.y+p.l*(u*s+v*c);let on=false;
+  for(const[a,b]of segs){const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)));if((a.x+t*dx-x)**2+(a.y+t*dy-y)**2<near2){on=true;break}}
+  if(!on)continue;const g=read(crop,(x-crop.x0)*crop.k,(y-crop.y0)*crop.k);if(g===g)pts.push(u,v,g);
+ }
+ lock.pts=pts;lock.pose=p;lock.age++;
+}
+function solve4(A,b){for(let i=0;i<4;i++){let m=i;for(let r=i+1;r<4;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];if(Math.abs(A[i][i])<1e-9)return null;
+ for(let r=i+1;r<4;r++){const f=A[r][i]/A[i][i];for(let c=i;c<4;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
+ const x=[0,0,0,0];for(let i=3;i>=0;i--){let s=b[i];for(let c=i+1;c<4;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
+function align(crop,start){ // least squares on the brightness difference; returns the pose and how well it matches (0-1)
+ const T=lock.pts,n=T.length/3;if(n<150)return null;let p={...start},match=0;
+ for(let it=0;it<9;it++){
+  const c=Math.cos(p.a),s=Math.sin(p.a),I=new Float32Array(n),X=new Float32Array(n),Y=new Float32Array(n);let m0=0,m1=0,N=0;
+  for(let i=0;i<n;i++){const u=T[i*3],v=T[i*3+1];X[i]=p.l*(u*c-v*s);Y[i]=p.l*(u*s+v*c);I[i]=read(crop,(p.x+X[i]-crop.x0)*crop.k,(p.y+Y[i]-crop.y0)*crop.k);if(I[i]===I[i]){m0+=T[i*3+2];m1+=I[i];N++}}
+  if(N<n*.6)return null;m0/=N;m1/=N;let v0=0,v1=0,co=0;for(let i=0;i<n;i++)if(I[i]===I[i]){const a=T[i*3+2]-m0,b=I[i]-m1;v0+=a*a;v1+=b*b;co+=a*b}
+  match=co/Math.sqrt(v0*v1+1e-6);const gain=Math.sqrt(v0/(v1+1e-6)),dev=Math.sqrt(v0/N)*.35+1;
+  const A=[[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]],b=[0,0,0,0],L=p.l;
+  for(let i=0;i<n;i++){if(I[i]!==I[i])continue;
+   const x=(p.x+X[i]-crop.x0)*crop.k,y=(p.y+Y[i]-crop.y0)*crop.k,gx=(read(crop,x+1,y)-read(crop,x-1,y))*.5*gain,gy=(read(crop,x,y+1)-read(crop,x,y-1))*.5*gain;if(gx!==gx||gy!==gy)continue;
+   const e=T[i*3+2]-m0-(I[i]-m1)*gain,w=Math.abs(e)<dev?1:dev/Math.abs(e),J=[gx,gy,(-gx*Y[i]+gy*X[i])/L,(gx*X[i]+gy*Y[i])/L];
+   for(let r=0;r<4;r++){b[r]+=w*J[r]*e;for(let q=r;q<4;q++)A[r][q]+=w*J[r]*J[q]}}
+  for(let r=0;r<4;r++){A[r][r]*=1.001;for(let q=0;q<r;q++)A[r][q]=A[q][r]}
+  const d=solve4(A,b);if(!d)return null;const k=1/crop.k;p={x:p.x+d[0]*k,y:p.y+d[1]*k,a:p.a+d[2]*k/L,l:p.l*Math.exp(Math.max(-.1,Math.min(.1,d[3]*k/L)))};
+  if(Math.hypot(d[0],d[1])<.01&&Math.abs(d[2])+Math.abs(d[3])<.02)break;
+ }
+ return{p,match};
+}
+// this frame's palm pose: raw = what the hand model says, P = its points
+function lockPalm(src,raw,P,K){
+ const crop=greyCrop(src,raw,K);let p=raw;
+ if(lock.pose&&lock.pts){
+  raw.a=near(raw.a,lock.pose.a);const f=align(crop,raw);
+  if(f&&f.match>.8){
+   const q=f.p,gap=Math.hypot(raw.x-q.x,raw.y-q.y)/raw.l+Math.abs(raw.a-q.a)*.5+Math.abs(raw.l/q.l-1)*.5;
+   if(gap<.5){const g=Math.max(lock.age<20?.08:.005,Math.min(1,(gap-.2)*3)),mixed=(a,b)=>a+(b-a)*g;p={x:mixed(q.x,raw.x),y:mixed(q.y,raw.y),a:mixed(q.a,raw.a),l:mixed(q.l,raw.l)}}
+  }
+  lock.match=f?f.match:0;
+ }
+ remember(crop,p,P);return p;
+}
+/* Firm placement. The pixel lock carries the motion of the hand. Where the ring sits ON the hand hardly changes,
+   so that part is held almost still. Small 3D turns below what the tracker can really tell are ignored; clear
+   ones turn the ring. */
+// squared: slow drifts of the model are ignored, a finger that really moves is followed at once
+const F={u:new OneEuro(.05,14,2,2),v:new OneEuro(.05,14,2,2),b:new OneEuro(.05,5,2,2),s:new OneEuro(.05,14,2,2),roll:new OneEuro(.35,.7),tilt:new OneEuro(.35,.7)};
+const near=(a,ref)=>ref===null?a:a-Math.round((a-ref)/(2*Math.PI))*2*Math.PI,quiet=(v,z)=>Math.sign(v)*Math.max(0,Math.abs(v)-z);
+let seen=0;
+function applyHand(lm,wl,src,mirror,now=performance.now(),label='',sure=1){
+ const vw=src.width,vh=src.height,palm=isPalm(lm,label,sure),K=1280/Math.max(vw,vh);
+ const P=i=>new THREE.Vector2(lm[i].x*vw*K,lm[i].y*vh*K),w3=i=>new THREE.Vector3(wl[i].x,-wl[i].y,-wl[i].z);
+ if(!sm.init){for(const k in F)F[k].reset();sm.wide=1;sm.off=0;sm.mates=null;sm.skin=null;seen=0;lock.pose=lock.pts=null;lock.age=0;sm.init=true}
+ // the palm: middle, direction and length
+ const p0=P(0),p5=P(5),p9=P(9),p13=P(13),p14=P(14),p15=P(15),p17=P(17),top=p5.clone().add(p9).add(p13).add(p17).multiplyScalar(.25);
+ const O=top.clone().multiplyScalar(.8).addScaledVector(p0,.2),pa=Math.atan2(top.y-p0.y,top.x-p0.x),len=Math.max(20,top.distanceTo(p0));
+ // the finger: use its longer, steadier line when it is straight
+ const ab=p14.clone().sub(p13),bc=p15.clone().sub(p14),bend=Math.abs(Math.atan2(ab.x*bc.y-ab.y*bc.x,ab.dot(bc))),mix=Math.max(0,1-bend/.35)*.7;
+ const dv=ab.clone().normalize().multiplyScalar(1-mix).addScaledVector(p15.clone().sub(p13).normalize(),mix),dir=Math.atan2(dv.y,dv.x);
+ // past the web between the fingers and below the middle joint; the crease starts further up on the palm side
+ const guess=(p13.distanceTo(p9)+p13.distanceTo(p17))/2*.84,c=p13.clone().lerp(p14,palm?.74:.61),side=new THREE.Vector2(Math.sin(dir),-Math.cos(dir));
+ if(seen++%2===0||seen<8){try{const e=findEdges(src,c.x/K,c.y/K,dir,guess/K),g=e.sure*(seen<8?.5:.1);sm.wide+=(e.wide-sm.wide)*g;sm.off+=(e.off-sm.off)*g;sm.skin=e.skin}catch(e){}}
+ c.addScaledVector(side,sm.off*guess);
+ // where the ring is on the hand, held firmly, then carried by the hand's own pixels
+ const{x:ox,y:oy,a,l}=lockPalm(src,{x:O.x,y:O.y,a:pa,l:len},P,K);
+ const e=c.sub(new THREE.Vector2(ox,oy)).rotateAround(new THREE.Vector2(),-a).divideScalar(l);
+ // settle quickly, then hold; but the further the ring is from where it belongs, the faster it goes back
+ const want={u:e.x,v:e.y,b:near(dir-a,F.b.x),s:guess*sm.wide/l},miss=F.u.x===null?0:Math.hypot(want.u-F.u.x,want.v-F.v.x);
+ const rest=.05+1.2*Math.exp(-seen/8);
+ F.u.minCut=F.v.minCut=rest+Math.max(0,miss-.028)*45;
+ F.b.minCut=rest+Math.max(0,Math.abs(want.b-(F.b.x??want.b))-.08)*12;
+ F.s.minCut=rest+Math.max(0,Math.abs(want.s/(F.s.x??want.s)-1)-.07)*15;
+ const u=F.u.f(e.x,now),v=F.v.f(e.y,now),rel=F.b.f(near(dir-a,F.b.x),now),size=F.s.f(guess*sm.wide/l,now);
+ const pos=new THREE.Vector2(u,v).multiplyScalar(l).rotateAround(new THREE.Vector2(),a).add(new THREE.Vector2(ox,oy)),ang=a+rel;
+ // turning in depth: how far the finger leans towards the camera, and how far the hand is rolled
+ const m=mirror?-1:1,z0=new THREE.Vector3(Math.cos(ang),-Math.sin(ang),0),lean=w3(14).sub(w3(13)).normalize().z;
+ let n=new THREE.Vector3().crossVectors(w3(5).sub(w3(0)),w3(17).sub(w3(0))).normalize();if(n.z<0)n.negate();n.addScaledVector(z0,-n.dot(z0)).normalize();
+ const y0=new THREE.Vector3(0,0,1),turn=Math.atan2(new THREE.Vector3().crossVectors(y0,n).dot(z0),y0.dot(n));
+ const tilt=THREE.MathUtils.clamp(F.tilt.f(quiet(lean,.2)*.6,now),-.25,.25),roll=THREE.MathUtils.clamp(F.roll.f(quiet(turn,.35)*.45,now),-.16,.16)*m;
+ // to the screen
+ const W=ar.clientWidth,H=ar.clientHeight,s=Math.max(W/vw,H/vh)/K,sx=x=>{const q=x*s+(W-vw*K*s)/2;return mirror?W-q:q},sy=y=>y*s+(H-vh*K*s)/2;
+ const q=Math.sqrt(1-tilt*tilt),zA=new THREE.Vector3(Math.cos(ang)*m*q,-Math.sin(ang)*q,tilt),yA=new THREE.Vector3(0,0,1).addScaledVector(zA,-zA.z).normalize();
+ if(palm)yA.negate(); // palm towards the camera: the stone is on the far side, hidden by the finger; you see the band
+ yA.applyAxisAngle(zA,roll);
+ const mm=size*l*s/FINGER_D;
+ anchor.position.set(sx(pos.x),-sy(pos.y),0);anchor.scale.setScalar(mm);anchor.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(yA,zA),yA,zA));anchor.visible=true;
+ // the fingers on both sides hide the ends of the band where they press against it
+ const mates_=[[9,10,.98],[17,18,.86]].map(([i,j,r])=>{const A=P(i),B=P(j),d=B.clone().sub(A),t=THREE.MathUtils.clamp(pos.clone().sub(A).dot(d)/d.lengthSq(),0,1.5);
+  return{v:A.addScaledVector(d,t).sub(pos).divideScalar(size*l),a:Math.atan2(d.y,d.x),r}});
+ if(!sm.mates)sm.mates=mates_;
+ sm.mates.forEach((o,i)=>{const t=mates_[i];o.v.lerp(t.v,.15);o.a+=(near(t.a,o.a)-o.a)*.15;
+  const min=(1+o.r)/2*.985,dist=Math.max(o.v.length(),.01),k=Math.max(1,min/dist)*size*l,b=mates.children[i];
+  b.position.set(sx(pos.x+o.v.x*k),-sy(pos.y+o.v.y*k),0);b.scale.set(mm*o.r,mm,mm*o.r);b.rotation.z=Math.atan2(-Math.sin(o.a),Math.cos(o.a)*m)-Math.PI/2});
+ mates.visible=true;
 }
 function takePhoto(){
  const W=cv.width,H=cv.height,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
- const vw=vid.videoWidth,vh=vid.videoHeight,s=Math.max(W/vw,H/vh);
- x.save();if(vid.dataset.mirror){x.translate(W,0);x.scale(-1,1)}x.drawImage(vid,(W-vw*s)/2,(H-vh*s)/2,vw*s,vh*s);x.restore();
+ const vw=frame.width,vh=frame.height,s=Math.max(W/vw,H/vh);
+ x.save();if(vid.dataset.mirror){x.translate(W,0);x.scale(-1,1)}x.drawImage(frame,(W-vw*s)/2,(H-vh*s)/2,vw*s,vh*s);x.restore();
  x.drawImage(cv,0,0);
  $('flash').style.opacity=.8;setTimeout(()=>$('flash').style.opacity=0,120);
  c.toBlob(async b=>{const file=new File([b],'my-diamond.jpg',{type:'image/jpeg'});
@@ -901,8 +1024,7 @@ function keepSmooth(ms){
 function loop(now){
  requestAnimationFrame(loop);
  if(arOn){
-  setDetail(quality,1);trackHand(now);
-  timed(()=>renderer.render(arScene,arCam));
+  if(trackHand(now)){setDetail(quality,1);timed(()=>renderer.render(arScene,arCam))} // ring and frame change together
   if(wantShot){wantShot=false;if(stream)takePhoto()}
   dirty=true;return;
  }
@@ -929,7 +1051,10 @@ function draw(){
 update('shape');$('loading').remove();requestAnimationFrame(loop);
 // for debugging in the browser console; testHand() shows the try-on with a sample hand (no camera needed)
 window.DTOOL={diamondUniforms,renderer,occluder,get quality(){return quality},get cost(){return cost},snap(x,y=0,s=1){rotX=x;rotY=y;target=null;setDetail(1,s);draw();dirty=true;return cv.toDataURL()},
- testHand(lm,wl,label=""){arOn=true;ar.classList.add('open');ar.insertBefore(cv,ar.querySelector('.bar'));if(st.wear!==1){st.wear=1;update('wear')}anchor.add(pivot);placeForAR();resize();hint.hidden=true;sm.init=false;palmScore=0;palmSide=false;for(let i=0;i<5;i++)applyHand(lm,wl,false,ar.clientWidth,ar.clientHeight,performance.now()+i*33,label)},
+ F,lock,get sm(){return sm},
+ async testFrame(src,now,mirror=false){if(!arOn){arOn=true;ar.classList.add('open');ar.insertBefore(cv,ar.querySelector('.bar'));if(st.wear!==1){st.wear=1;update('wear')}anchor.add(pivot);placeForAR();resize();await loadLandmarker()}
+  frame.classList.toggle('mirror',mirror);frame.width=src.width;frame.height=src.height;fctx.drawImage(src,0,0);seeHand(frame,now,mirror);renderer.render(arScene,arCam);
+  return{x:anchor.position.x,y:anchor.position.y,mm:anchor.scale.x,q:anchor.quaternion.toArray(),wide:sm.wide,off:sm.off,palm:palmSide,ms:detMs}},
  close:()=>closeAR()};
 </script>
 </body>
