@@ -137,6 +137,16 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
       <div class="row" id="wear"></div>
       <div class="row" id="metal" style="margin-top:8px"></div>
     </div>
+    <div class="box" id="setBox">
+      <h2>Setting type <em id="setVal"></em></h2>
+      <div class="row" id="sets"></div>
+      <p class="desc" id="setDesc"></p>
+      <div id="prBox">
+        <h2 style="margin-top:16px">Prong shape <em id="prVal"></em></h2>
+        <div class="row" id="prongs"></div>
+        <p class="desc" id="prDesc"></p>
+      </div>
+    </div>
     <div class="box sum">
       <p id="sumText"></p>
       <small id="sumSize"></small>
@@ -208,7 +218,7 @@ const METALS=[['Platinum','#e5e4e2'],['Yellow gold','#e6be5a'],['Rose gold','#e8
 
 // what a grader typically finds at each clarity (indexes into INCS: 0 pinpoint, 1 crystal, 2 feather, 3 cloud, 4 needle)
 const TYPICAL=[[],[],[0],[0,4],[1,0],[1,0,2],[1,2,3],[1,2,3,4],[1,2,3,0,4]];
-let st={shape:0,ct:1,col:3,cla:4,incs:[1,0],wear:1,metal:0};
+let st={shape:0,ct:1,col:3,cla:4,incs:[1,0],wear:1,metal:0,set:0,pr:1};
 try{Object.assign(st,JSON.parse(localStorage.getItem('dtool.v4')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('dtool.v4',JSON.stringify(st))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -502,8 +512,8 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
 // Lighting for the metal: a few large, soft panels in a grey studio, so gold and platinum show long smooth
 // highlights. (The diamond has its own room, written into its material above.)
 const envScene=new THREE.Scene();
-envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20,32,16),new THREE.MeshBasicMaterial({color:new THREE.Color(.07,.073,.08),side:THREE.BackSide})));
-for(const[x,y,z,w,h,k]of[[0,8,1,11,7,3.4],[-8,2,3,5,10,3],[8,3,2,4,10,2.6],[0,4,9,7,2.4,2.2],[2,-7,2,9,5,.7],[0,3,-9,9,4,1.8]]){
+envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20,32,16),new THREE.MeshBasicMaterial({color:new THREE.Color(.12,.123,.13),side:THREE.BackSide})));
+for(const[x,y,z,w,h,k]of[[0,8,1,11,7,3.4],[-8,2,3,5,10,3],[8,3,2,4,10,2.6],[0,4,9,7,2.4,2.2],[2,-7,2,9,5,.7],[0,3,-9,9,4,1.8],[0,-1.5,10,9,5,.9]]){
  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);envScene.add(m)}
 const pmrem=new THREE.PMREMGenerator(renderer);
 const envPM=pmrem.fromScene(envScene,.03).texture;
@@ -516,7 +526,7 @@ const root=new THREE.Group();scene.add(root);
 const pivot=new THREE.Group();root.add(pivot);
 const gem=new THREE.Group();pivot.add(gem);
 const setting=new THREE.Group();pivot.add(setting);
-const metalMat=new THREE.MeshStandardMaterial({metalness:1,roughness:.1,envMapIntensity:1.5});
+const metalMat=new THREE.MeshStandardMaterial({metalness:1,roughness:.1,envMapIntensity:1.5,side:THREE.DoubleSide});
 
 /* ================= build the stone ================= */
 let cur=null,stoneMesh=null;
@@ -591,8 +601,28 @@ let bandCenterY=0;
 function rod(a,b,r){const d=b.clone().sub(a),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),14),metalMat);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m}
 const wire=(pts,r,closed=false)=>new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,closed,'centripetal'),closed?96:28,r,12,closed),metalMat);
 const bead=(p,r,sy=1)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),metalMat);m.position.copy(p);m.scale.y=sy;return m};
-/* Where each stone is held, in degrees round its own outline (0 = its long end or tip). Claws sit where the
-   girdle is strong; sharp tips chip easily, so they get a V-shaped claw that wraps the point. */
+// a wire that gets thinner towards its end (r0 to r1, starting at the fraction "from")
+function taper(pts,r0,r1,from=.5){
+ const c=new THREE.CatmullRomCurve3(pts,false,'centripetal'),N=30,M=12,g=new THREE.TubeGeometry(c,N,1,M,false),p=g.attributes.position,q=new THREE.Vector3(),v=new THREE.Vector3();
+ for(let i=0;i<=N;i++){const u=i/N,k=Math.max(0,(u-from)/(1-from)),r=r0+(r1-r0)*k*k*(3-2*k);c.getPointAt(u,q);for(let j=0;j<=M;j++){const n=i*(M+1)+j;v.fromBufferAttribute(p,n).sub(q).multiplyScalar(r).add(q);p.setXYZ(n,v.x,v.y,v.z)}}
+ return new THREE.Mesh(g,metalMat);
+}
+// a block with rounded edges, so it catches the light like polished metal
+function block(w,h,d,r){const a=w/2-r,b=h/2-r,s=new THREE.Shape([[-a,-b],[a,-b],[a,b],[-a,b]].map(([x,y])=>new THREE.Vector2(x,y))),g=new THREE.ExtrudeGeometry(s,{depth:d-2*r,bevelEnabled:true,bevelSize:r,bevelThickness:r,bevelSegments:5,curveSegments:1});g.translate(0,0,-(d-2*r)/2);return new THREE.Mesh(g,metalMat)}
+/* Small diamonds for halos: the same ray-traced material as the centre stone, on a small round brilliant. */
+let mini=null;
+function smallStone(r){
+ if(!mini){
+  const c=buildCut('round'),u={...diamondUniforms,facets:vec4s(MAX_FACETS),facetCount:{value:c.planes.length},twin:{value:false},absorb:{value:new THREE.Vector3()},incCount:{value:0},samples:{value:1},bounces:{value:4},uWorld:{value:new THREE.Matrix4()},uWorldInv:{value:new THREE.Matrix4()}};
+  c.planes.forEach((p,i)=>u.facets.value[i].set(p.n.x,p.n.y,p.n.z,p.d));
+  mini={geo:c.geo,mat:new THREE.ShaderMaterial({uniforms:u,vertexShader:diamondMat.vertexShader,fragmentShader:diamondMat.fragmentShader})};
+ }
+ const m=new THREE.Mesh(mini.geo,mini.mat);m.scale.setScalar(r);
+ m.onBeforeRender=()=>{const u=mini.mat.uniforms;u.uWorld.value.copy(m.matrixWorld);u.uWorldInv.value.copy(m.matrixWorld).invert();mini.mat.uniformsNeedUpdate=true};
+ return m;
+}
+/* Where each stone is held, in degrees round its own outline (0 = its long end or tip). Prongs sit where the
+   girdle is strong; sharp tips chip easily, so claws become a V there and wrap the point. */
 const onOval=(t,b)=>Math.atan2(b*Math.sin(t*Math.PI/180),Math.cos(t*Math.PI/180))*180/Math.PI;
 const cutCorner=id=>{const o=OCT[id],a=Math.atan2(o.b-o.c/2,o.a-o.c/2)*180/Math.PI;return[a,180-a,180+a,360-a]};
 const HOLD={
@@ -602,45 +632,128 @@ const HOLD={
  pear:{tips:[0],claws:[62,138,222,298]},marquise:{tips:[0,180],claws:[52,128,232,308]},
  heart:{tips:[90],claws:[-117,-63,8,172]}};
 const LONG=['oval','radiant','emerald','pear','marquise'];
+const SETTINGS=[
+ ['Basket','A metal basket under the stone, held by prongs. The classic, secure choice, and it lets in plenty of light.'],
+ ['Cocktail','Prongs open out from one point like a cocktail glass. Airy, with the most stone on show.'],
+ ['Peg','A small head on a single post fixed into the band. Simple, and often used for solitaires.'],
+ ['Shank','Prongs rise straight out of the band. The stone sits lower, so it catches on things less.'],
+ ['Halo','A frame of small diamonds around the centre stone. Makes it look bigger for the money.'],
+ ['Hidden halo','Small diamonds under the stone, seen only from the side. Extra sparkle that stays a surprise.'],
+ ['Bezel','A metal rim all the way round. The best protection for an active life; it covers a little of the edge.'],
+ ['Half bezel','The rim covers two sides and leaves the ends open. Protection with more light.'],
+ ['Bar','Two metal bars hold the stone from the sides. Clean and modern; best on straight-sided shapes.'],
+ ['Solid base','Prongs above a solid wall of metal. Sturdy and bold, with less light from below.']];
+const PRONGS=[
+ ['Round','Soft, rounded tips. Classic, smooth to touch, and they catch on clothes the least.'],
+ ['Claw','Curved, pointed tips that grip neatly and show more of the stone. On sharp corners they form a V.'],
+ ['Petite claw','Two fine tips from one stem. Delicate; have them checked regularly, because thin prongs wear sooner.'],
+ ['Tab','Flat, squared tips. Bold and modern, and they suit straight-sided stones.']];
+const NO_PRONGS=[6,7,8];
 function buildSetting(){
+ setting.traverse(o=>{if(o.geometry&&(!mini||o.geometry!==mini.geo))o.geometry.dispose()});
  while(setting.children.length)setting.remove(setting.children[0]);
- const s=gemScale(),sh=SHAPES[st.shape],w=WEAR[st.wear],Rf=cur.R,rad=Math.PI/180;
+ const s=gemScale(),sh=SHAPES[st.shape],w=WEAR[st.wear],Rf=cur.R,rad=Math.PI/180,kind=SETTINGS[st.set][0],style=PRONGS[st.pr][0];
  // long stones stand across the band, pointing along the finger (checked with a ring setter); in a pendant or earring they hang with the tip up
  const turn=w==='Loose'||!LONG.includes(sh.id)?0:w==='Ring'?-Math.PI/2:Math.PI/2;
  gem.rotation.y=turn;gem.scale.setScalar(s);diamondUniforms.mmScale.value=s;buildInclusions();
  metalMat.color.set(METALS[st.metal][1]);
  $('metal').style.display=w==='Loose'?'none':'flex';
  if(w==='Loose')return;
- const head=new THREE.Group();head.rotation.y=turn;setting.add(head);
- const pr=.4*Math.pow(st.ct,.25),culY=cur.cul*s,top=cur.hc*s,gird=-cur.gt*s,baseY=culY-.45;
+ const head=new THREE.Group();head.rotation.y=turn;setting.add(head);const add=(...m)=>head.add(...m);
+ const pr=.4*Math.pow(st.ct,.25),culY=cur.cul*s,top=cur.hc*s,gird=-cur.gt*s,baseY=culY-({Cocktail:1.1,Shank:.05,Peg:1.5}[kind]??.45);
  // a point on the stone's outline, pushed out by d millimetres
  const at=(th,f,y,d=0)=>{const r=Rf(th)*s*f+d;return new THREE.Vector3(Math.cos(th)*r,y,Math.sin(th)*r)};
  const under=y=>Math.max(0,1-(gird-y)/(gird-culY)); // how wide the stone still is at height y
  const yHi=gird+(culY-gird)*.36,yLo=gird+(culY-gird)*.8,rail=(y,r)=>wire(Array.from({length:40},(_,i)=>at(i*9*rad,under(y),y,r*.9)),r,true);
- head.add(rail(yHi,pr*.72),rail(yLo,pr*.72));
- const leg=(th,upTo)=>[at(th,under(yLo),yLo-pr*.15,pr*.55),at(th,under(yLo),yLo+pr*.4,pr*.9),at(th,under(yHi),yHi,pr*.95),...upTo];
- for(const a of HOLD[sh.id].claws||[]){const th=a*rad,tip=at(th,.85,top*.36+pr*.3);
-  head.add(wire(leg(th,[at(th,1,gird,pr*.55),at(th,1,top*.1,pr*.42),at(th,.93,top*.27,pr*.2),tip]),pr),bead(tip,pr))}
- for(const a of HOLD[sh.id].tips||[]){const th=a*rad,L=Math.min(1.25,s*.36),pts=[]; // arms run along both edges from the point
+ // the outline as evenly spaced points with their outward directions
+ const path=(f,n)=>{const P=[],D=[0];for(let i=0;i<=720;i++){P.push(at(i*.5*rad,f,0));if(i)D.push(D[i-1]+P[i].distanceTo(P[i-1]))}
+  const out=[];let k=0;for(let i=0;i<n;i++){const t=D[720]*i/n;while(D[k+1]<t)k++;out.push({p:P[k].clone().lerp(P[k+1],(t-D[k])/Math.max(D[k+1]-D[k],1e-9))})}
+  out.forEach((o,i)=>{const a=out[(i+1)%n].p,b=out[(i+n-1)%n].p;o.n=new THREE.Vector3(a.z-b.z,0,b.x-a.x).normalize()});out.len=D[720];return out};
+ // sweep a cross-section [distance out, height] along the outline; i0..i1 for part of the way round
+ const sweep=(line,prof,i0=0,i1=line.length)=>{
+  const whole=i1-i0>=line.length,rows=i1-i0+(whole?0:1),m=prof.length,pos=[],idx=[];
+  for(let i=0;i<rows;i++){const o=line[((i0+i)%line.length+line.length)%line.length];for(const[d,y]of prof)pos.push(o.p.x+o.n.x*d,y,o.p.z+o.n.z*d)}
+  for(let i=0;i<(whole?rows:rows-1);i++)for(let j=0;j<m;j++){const a=i*m+j,b=i*m+(j+1)%m,c=((i+1)%rows)*m+j,d=((i+1)%rows)*m+(j+1)%m;idx.push(a,c,b,b,c,d)}
+  if(!whole)for(const r of[0,rows-1])for(let j=1;j<m-1;j++)idx.push(r*m,r*m+j,r*m+j+1);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return new THREE.Mesh(g,metalMat)};
+
+ /* ---- prongs ---- */
+ const stem=th=>kind==='Cocktail'?[new THREE.Vector3(Math.cos(th)*.25,baseY,Math.sin(th)*.25),at(th,under(yLo)*.8,yLo-.1,pr*.7),at(th,under(yHi),yHi,pr*1.1)]
+  :kind==='Shank'?[at(th,.1,baseY-.2,.15),at(th,under(yLo),yLo,pr*.9),at(th,under(yHi),yHi,pr*.95)]
+  :[at(th,under(yLo),yLo-pr*.15,pr*.55),at(th,under(yLo),yLo+pr*.4,pr*.9),at(th,under(yHi),yHi,pr*.95)];
+ const prong=th=>{
+  const side=new THREE.Vector3(-Math.sin(th),0,Math.cos(th)),inn=new THREE.Vector3(-Math.cos(th),0,-Math.sin(th));
+  if(style==='Round'){const tip=at(th,1,top*.3,pr*.05);add(wire([...stem(th),at(th,1,gird,pr*.6),tip],pr*.92),bead(tip,pr*1.22))}
+  else if(style==='Petite claw'){
+   const neck=at(th,1,gird-pr*.5,pr*.55);add(wire([...stem(th),neck],pr*.8),bead(neck,pr*.8));
+   for(const g of[-1,1]){const o=k=>side.clone().multiplyScalar(g*pr*k),tip=at(th,.86,top*.36+pr*.12).add(o(1.05));
+    add(taper([neck.clone().add(o(.25)),at(th,1,top*.08,pr*.5).add(o(.75)),at(th,.95,top*.27,pr*.25).add(o(1)),tip],pr*.58,pr*.28,.4),bead(tip,pr*.28))}}
+  else if(style==='Tab'){
+   const h=top*.36+pr*.35-(gird-pr*2),box=(a,b,c)=>block(a,b,c,pr*.22),wall=box(pr*1.05,h,pr*2.1),lip=box(pr*1.7,pr*.62,pr*2.1);
+   wall.position.copy(at(th,1,gird-pr*2+h/2,pr*.6));lip.position.copy(at(th,1,top*.36+pr*.04,pr*.6)).addScaledVector(inn,pr*.85);wall.rotation.y=lip.rotation.y=-th;
+   add(wire([...stem(th),at(th,1,gird-pr*1.6,pr*.6)],pr*.85),wall,lip)}
+  else{const tip=at(th,.79,top*.47+pr*.1);add(taper([...stem(th),at(th,1,gird,pr*.55),at(th,1,top*.1,pr*.42),at(th,.92,top*.29,pr*.2),tip],pr,pr*.3,.62),bead(tip,pr*.3))}
+ };
+ const vClaw=th=>{const L=Math.min(1.25,s*.36); // arms run along both edges from the point
   const along=(sg,dist)=>{let t=th,p=at(t,1,0),d=0;while(d<dist){t+=sg*.01;const q=at(t,1,0);d+=q.distanceTo(p);p=q}return t};
-  const a1=along(-1,L),a2=along(1,L),y1=top*.1;
-  for(const y of[y1,gird-pr*.5]){const v=[at(a1,1,y,pr*.12),at(along(-1,L*.5),1,y,pr*.18),at(th,1,y,pr*.3)],u=[at(th,1,y,pr*.3),at(along(1,L*.5),1,y,pr*.18),at(a2,1,y,pr*.12)];
-   head.add(wire(v,pr*.62),wire(u,pr*.62),bead(at(th,1,y,pr*.3),pr*.7),bead(v[0],pr*.62),bead(u[2],pr*.62))}
-  const lip=at(th,.9,top*.26+pr*.2);
-  head.add(wire(leg(th,[at(th,1,gird,pr*.35),at(th,1,top*.12,pr*.3),lip]),pr*.8),bead(lip,pr*.8))}
+  const a1=along(-1,L),a2=along(1,L),h1=along(-1,L*.5),h2=along(1,L*.5);
+  for(const y of[top*.1,gird-pr*.5]){const v=[at(a1,1,y,pr*.12),at(h1,1,y,pr*.18),at(th,1,y,pr*.3)],u=[at(th,1,y,pr*.3),at(h2,1,y,pr*.18),at(a2,1,y,pr*.12)];
+   add(wire(v,pr*.62),wire(u,pr*.62),bead(at(th,1,y,pr*.3),pr*.7),bead(v[0],pr*.62),bead(u[2],pr*.62))}
+  const lip=at(th,.9,top*.26+pr*.2);add(taper([...stem(th),at(th,1,gird,pr*.35),at(th,1,top*.12,pr*.3),lip],pr*.8,pr*.45,.7),bead(lip,pr*.45))};
+ const H=HOLD[sh.id],tips=H.tips||[],claws=H.claws||[],bare=NO_PRONGS.includes(st.set);
+ if(!bare){claws.forEach(a=>prong(a*rad));tips.forEach(a=>style==='Claw'?vClaw(a*rad):prong(a*rad))}
+
+ /* ---- what is under and around the stone ---- */
+ let reach=0; // how far the setting goes past the stone
+ const legs=(y,d=0)=>[...claws,...tips].forEach(a=>{const th=a*rad;add(wire([at(th,under(yLo),yLo-pr*.15,pr*.55),at(th,under(yLo),yLo+pr*.4,pr*.9),at(th,under(yHi),yHi,pr*.95),at(th,1,y,d)],pr*.85))});
+ if(['Basket','Halo','Hidden halo','Bezel','Half bezel','Bar'].includes(kind))add(rail(yLo,pr*.72));
+ if(['Basket','Halo'].includes(kind))add(rail(yHi,pr*.72));
+ if(kind==='Peg')add(rail(yLo,pr*.8));
+ if(kind==='Halo'){
+  const r=.62,d=r+.1,line=path(1,360),clear=line.map(o=>o.p.clone().addScaledVector(o.n,d)).filter(q=>line.every(o=>q.distanceTo(o.p)>d*.93)); // drop places where the frame would fold over itself (a heart's cleft)
+  const D=[0];clear.forEach((p,i)=>D.push(D[i]+p.distanceTo(clear[(i+1)%clear.length])));const L=D[clear.length],n=Math.round(L/(r*2+.1)),spot=t=>{let k=0;while(D[k+1]<t)k++;return clear[k].clone().lerp(clear[(k+1)%clear.length],(t-D[k])/Math.max(D[k+1]-D[k],1e-9))};
+  const y=gird+.08,frame=Array.from({length:90},(_,i)=>spot(L*i/90*.99999));
+  add(wire(frame.map(p=>p.clone().setY(y-.5)),.5,true));
+  for(let i=0;i<n;i++){const m=smallStone(r);m.position.copy(spot(L*i/n)).setY(y);m.rotation.y=i;add(m);
+   const g=spot(L*(i+.5)/n*.99999),out=g.clone().setY(0).normalize();for(const e of[-1,1])add(bead(g.clone().addScaledVector(out,e*r*.62).setY(y+.12),.17))}
+  legs(y-.6,d*.7);reach=d+r;
+ }
+ if(kind==='Hidden halo'){
+  const r=.5,y=yHi+.1,line=path(under(y),240),n=Math.floor(line.len/(r*2+.22)),tiltUp=.35;
+  add(wire(line.filter((_,i)=>i%4===0).map(o=>o.p.clone().addScaledVector(o.n,.32).setY(y+.52)),.17,true),wire(line.filter((_,i)=>i%4===0).map(o=>o.p.clone().addScaledVector(o.n,.05).setY(y-.52)),.17,true));
+  for(let i=0;i<n;i++){const o=line[Math.floor(i*240/n)],m=smallStone(r);m.position.copy(o.p).addScaledVector(o.n,.42).setY(y);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),o.n.clone().setY(tiltUp).normalize());add(m)}
+ }
+ if(kind==='Bezel'||kind==='Half bezel'){
+  const lip=top*.3,prof=[[-.3,lip+.02],[-.1,lip+.16],[.28,lip+.14],[.56,lip-.16],[.58,gird-.9],[.36,gird-1.35],[.02,gird-1.35],[.02,gird-.1],[.02,.02]],N=200,line=path(1,N);
+  if(kind==='Bezel')add(sweep(line,prof));
+  else for(const c of[turn,turn+Math.PI]){const want=at(c,1,0);let k=0;line.forEach((o,i)=>{if(o.p.distanceTo(want)<line[k].p.distanceTo(want))k=i});add(sweep(line,prof,k-Math.round(N*.15),k+Math.round(N*.15)))}
+  if(kind==='Bezel')legs(gird-1.2,.2);else for(const c of[turn,turn+Math.PI])add(wire([at(c,under(yLo),yLo,pr*.5),at(c,under(yHi),yHi,pr*.9),at(c,1,gird-1.1,.25)],pr*.95));
+  reach=.58;
+ }
+ if(kind==='Bar'){
+  let hx=0,hz=0;for(let i=0;i<360;i+=2){const p=at(i*rad,1,0).applyAxisAngle(new THREE.Vector3(0,1,0),turn);hx=Math.max(hx,Math.abs(p.x));hz=Math.max(hz,Math.abs(p.z))}
+  const bt=top*.42,bb=gird-1.1,len=hz*(['princess','asscher','radiant','emerald','cushion'].includes(sh.id)?1.7:1.15);
+  for(const g of[-1,1]){const m=block(.95,bt-bb,len,.24);m.position.set(g*(hx+.2),(bt+bb)/2,0);setting.add(m);
+   const lipM=block(.62,.34,len,.14);lipM.position.set(g*(hx-.18),bt-.06,0);setting.add(lipM);
+   for(const e of[-1,1])setting.add(wire([new THREE.Vector3(g*.5,yLo,e*.3),new THREE.Vector3(g*hx*.62,yHi,e*len*.3),new THREE.Vector3(g*(hx+.15),bb+.1,e*len*.36)],pr*.8))}
+  reach=.65;
+ }
+ if(kind==='Solid base'){const yT=gird-.35,line=path(under(yT),200);add(sweep(line,[[.02,yT],[.5,yT+.06],[.55,yT-.25],[.4,yLo-.25],[-.1,yLo-.3],[-.3,yLo]]))}
+
+ const drop=kind==='Cocktail'?baseY:yLo;
  if(w==='Ring'){
   const tube=.76,Rb=FINGER_D/2+tube;bandCenterY=baseY-Rb+tube*.35;
   const band=new THREE.Mesh(new THREE.TorusGeometry(Rb,tube,24,160),metalMat);band.scale.z=1.25;band.position.y=bandCenterY;setting.add(band);
-  setting.add(rod(new THREE.Vector3(0,yLo,0),new THREE.Vector3(0,bandCenterY+Rb,0),pr*1.2));
+  setting.add(rod(new THREE.Vector3(0,drop,0),new THREE.Vector3(0,bandCenterY+Rb,0),kind==='Peg'?pr*1.5:pr*1.2));
   // shoulders: the band rises on both sides and carries the basket
-  for(const sg of[-1,1]){const th=(sg>0?0:Math.PI)+turn,edge=at(th,under(yHi),yHi,pr*.6).applyAxisAngle(new THREE.Vector3(0,1,0),turn),arc=q=>new THREE.Vector3(sg*Math.sin(q)*Rb,bandCenterY+Math.cos(q)*Rb,0);
+  if(!['Peg','Shank','Cocktail'].includes(kind))for(const sg of[-1,1]){const th=(sg>0?0:Math.PI)+turn,edge=at(th,under(yHi),yHi,pr*.6).applyAxisAngle(new THREE.Vector3(0,1,0),turn),arc=q=>new THREE.Vector3(sg*Math.sin(q)*Rb,bandCenterY+Math.cos(q)*Rb,0);
    setting.add(wire([arc(.66),arc(.5).add(new THREE.Vector3(0,.35,0)),edge.clone().lerp(arc(.36),.5).add(new THREE.Vector3(0,-.1,0)),edge],pr*.95))}
  }else if(w==='Pendant'){
-  const zTop=-Rf(-Math.PI/2+turn)*s,bp=new THREE.Vector3(0,.3,zTop-2.3),bail=new THREE.Mesh(new THREE.TorusGeometry(1.5,.42,12,36),metalMat);bail.position.copy(bp);bail.rotation.y=Math.PI/2;setting.add(bail);
-  setting.add(rod(new THREE.Vector3(0,gird,zTop-pr*.3),bp.clone().add(new THREE.Vector3(0,0,1.3)),.4));
+  const zTop=-Rf(-Math.PI/2+turn)*s-reach,bp=new THREE.Vector3(0,.3,zTop-2.3),bail=new THREE.Mesh(new THREE.TorusGeometry(1.5,.42,12,36),metalMat);bail.position.copy(bp);bail.rotation.y=Math.PI/2;setting.add(bail);
+  setting.add(rod(new THREE.Vector3(0,gird,zTop-pr*.3+(reach?.4:0)),bp.clone().add(new THREE.Vector3(0,0,1.3)),.4));
   [-1,1].forEach(sg=>{const curve=new THREE.CatmullRomCurve3([bp.clone().add(new THREE.Vector3(0,0,-1.4)),new THREE.Vector3(sg*6,.6,bp.z-9),new THREE.Vector3(sg*14,1.2,bp.z-24),new THREE.Vector3(sg*20,1.8,bp.z-45)]);const ch=new THREE.Mesh(new THREE.TubeGeometry(curve,120,.3,8),metalMat);ch.userData.noFit=true;setting.add(ch)});
  }else{
-  setting.add(rod(new THREE.Vector3(0,yLo,0),new THREE.Vector3(0,baseY-10,0),.42));
+  setting.add(rod(new THREE.Vector3(0,drop,0),new THREE.Vector3(0,baseY-10,0),.42));
   const back=new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,.5,36),metalMat);back.position.y=baseY-6.5;setting.add(back);
  }
 }
@@ -675,6 +788,8 @@ chips($('clarity'),CLAR,'cla',c=>c[0]);
 $('incs').innerHTML=INCS.map((c,i)=>`<button class="chip" data-i="${i}">${c[0]}</button>`).join('');
 $('incs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,s=new Set(st.incs||[]);s.has(i)?s.delete(i):s.add(i);st.incs=[...s];update('incs')};
 chips($('wear'),WEAR,'wear',w=>w);
+chips($('sets'),SETTINGS,'set',c=>c[0]);
+chips($('prongs'),PRONGS,'pr',c=>c[0]);
 chips($('metal'),METALS,'metal',m=>`<i style="background:${m[1]}"></i>${m[0]}`);
 $('dots').innerHTML=SHAPES.map((s,i)=>`<button aria-label="${s.name}" data-i="${i}"></button>`).join('');
 $('dots').onclick=e=>{const b=e.target.closest('button');if(b){st.shape=+b.dataset.i;update('shape')}};
@@ -692,7 +807,7 @@ function update(k){
  if(k==='cla')st.incs=TYPICAL[st.cla].slice();
  if(!Array.isArray(st.incs))st.incs=TYPICAL[st.cla].slice();
  [...$('incs').children].forEach(b=>b.classList.toggle('on',st.incs.includes(+b.dataset.i)));
- [['clarity','cla'],['wear','wear'],['metal','metal']].forEach(([id,key])=>[...$(id).children].forEach(b=>b.classList.toggle('on',+b.dataset.i===st[key])));
+ [['clarity','cla'],['wear','wear'],['metal','metal'],['sets','set'],['prongs','pr']].forEach(([id,key])=>[...$(id).children].forEach(b=>b.classList.toggle('on',+b.dataset.i===st[key])));
  [...$('colors').children,...$('fancy').children].forEach(b=>b.classList.toggle('on',+b.dataset.i===st.col));
  [...$('dots').children].forEach((b,i)=>b.classList.toggle('on',i===st.shape));
  $('shapeName').textContent=sh.name;
@@ -703,12 +818,14 @@ function update(k){
  const incNames=st.incs.map(i=>INCS[i][0]);
  $('incVal').textContent=cla[1]&&incNames.length?incNames.join(' · '):'None visible';
  $('incDesc').textContent=!cla[1]?`At ${cla[0]} there are no inclusions to show — pick a lower clarity to see them.`:incNames.length?st.incs.map(i=>INCS[i][0]+': '+INCS[i][1].toLowerCase()).join(' '):'No types selected — tap one to show it.';
- const w=WEAR[st.wear];
+ const w=WEAR[st.wear],bare=NO_PRONGS.includes(st.set);
+ $('setBox').hidden=w==='Loose';$('prBox').hidden=bare;
+ $('setVal').textContent=SETTINGS[st.set][0];$('setDesc').textContent=SETTINGS[st.set][1];$('prVal').textContent=PRONGS[st.pr][0];$('prDesc').textContent=PRONGS[st.pr][1];
  $('sumText').textContent=line;
- $('sumSize').textContent=`${size}${cla[1]&&incNames.length?' · '+incNames.join(', ').toLowerCase()+' inclusions':''}${w==='Loose'?' · loose stone':' · set as '+w.toLowerCase()+' in '+METALS[st.metal][0].toLowerCase()}`;
+ $('sumSize').textContent=`${size}${cla[1]&&incNames.length?' · '+incNames.join(', ').toLowerCase()+' inclusions':''}${w==='Loose'?' · loose stone':' · set as '+w.toLowerCase()+' in '+METALS[st.metal][0].toLowerCase()+' · '+SETTINGS[st.set][0].toLowerCase()+' setting'+(bare?'':', '+PRONGS[st.pr][0].toLowerCase()+' prongs')}`;
  $('arSpec').textContent=line;
  if(k==='col')applyColor();
- else if(k==='ct'||k==='wear'||k==='metal')rebuildSetting();
+ else if(k==='ct'||k==='wear'||k==='metal'||k==='set'||k==='pr')rebuildSetting();
  else rebuildGem();
  save();
 }

@@ -18,6 +18,8 @@ Buying a diamond is one of the largest purchases most people make, and the langu
 - **Big diamond in the centre.** Drag or scroll to turn it, pinch to zoom, and switch between top and side views.
 - **Two arrows to change the shape:** Round, Cushion, Princess, Asscher, Heart, Pear, Radiant, Emerald, Oval and Marquise (the arrow keys work too). Emerald and Asscher are true **step cuts**, with long parallel facets that give the "hall of mirrors" look, not a stretched brilliant. Elongated brilliants even show the darker "bow-tie" real ovals and marquises have.
 - **Set the way a ring setter does it:** long shapes stand across the band and point along the finger, sharp tips get V-shaped claws, and the basket follows each stone's own outline.
+- **Ten setting types:** basket, cocktail, peg, shank, halo, hidden halo, bezel, half bezel, bar and solid base, each with a plain line on what it is good for. Halos use small ray-traced diamonds.
+- **Four prong shapes:** round, claw, petite claw and tab.
 - **Carat:** a slider that shows the stone's approximate size in millimetres.
 - **Colour, D to M, plus fancy colours:** body colour builds up along the light's path inside the stone, so lower grades and bigger stones look warmer, as in real life. Fancy yellow, pink, blue, green and champagne are included.
 - **Clarity, FL to I1:** FL and IF are clean; from VVS down, inclusions appear and grow in number and size. They sit *inside* the crystal and are found by the ray tracer, so you see them through the facets. They are drawn to scale at sizes typical of each grade, so VVS and VS stones look clean until you look closely. Graders also weigh number, place and contrast, so every real stone differs.
