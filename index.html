@@ -589,31 +589,58 @@ function applyColor(){dirty=true;const a=COLORS[st.col][3];diamondUniforms.absor
 const FINGER_D=17.3; // ring size US 7 / UK N½ inner diameter
 let bandCenterY=0;
 function rod(a,b,r){const d=b.clone().sub(a),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),14),metalMat);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m}
+const wire=(pts,r,closed=false)=>new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,closed,'centripetal'),closed?96:28,r,12,closed),metalMat);
+const bead=(p,r,sy=1)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),metalMat);m.position.copy(p);m.scale.y=sy;return m};
+/* Where each stone is held, in degrees round its own outline (0 = its long end or tip). Claws sit where the
+   girdle is strong; sharp tips chip easily, so they get a V-shaped claw that wraps the point. */
+const onOval=(t,b)=>Math.atan2(b*Math.sin(t*Math.PI/180),Math.cos(t*Math.PI/180))*180/Math.PI;
+const cutCorner=id=>{const o=OCT[id],a=Math.atan2(o.b-o.c/2,o.a-o.c/2)*180/Math.PI;return[a,180-a,180+a,360-a]};
+const HOLD={
+ round:{claws:[45,135,225,315]},cushion:{claws:[45,135,225,315]},princess:{tips:[45,135,225,315]},
+ asscher:{claws:cutCorner('asscher')},radiant:{claws:cutCorner('radiant')},emerald:{claws:cutCorner('emerald')},
+ oval:{claws:[47,133,227,313].map(t=>onOval(t,.74))},
+ pear:{tips:[0],claws:[62,138,222,298]},marquise:{tips:[0,180],claws:[52,128,232,308]},
+ heart:{tips:[90],claws:[-117,-63,8,172]}};
+const LONG=['oval','radiant','emerald','pear','marquise'];
 function buildSetting(){
  while(setting.children.length)setting.remove(setting.children[0]);
- const s=gemScale(),sh=SHAPES[st.shape],w=WEAR[st.wear],Rf=cur.R;
- gem.scale.setScalar(s);diamondUniforms.mmScale.value=s;buildInclusions();
+ const s=gemScale(),sh=SHAPES[st.shape],w=WEAR[st.wear],Rf=cur.R,rad=Math.PI/180;
+ // long stones stand across the band, pointing along the finger (checked with a ring setter); in a pendant or earring they hang with the tip up
+ const turn=w==='Loose'||!LONG.includes(sh.id)?0:w==='Ring'?-Math.PI/2:Math.PI/2;
+ gem.rotation.y=turn;gem.scale.setScalar(s);diamondUniforms.mmScale.value=s;buildInclusions();
  metalMat.color.set(METALS[st.metal][1]);
  $('metal').style.display=w==='Loose'?'none':'flex';
  if(w==='Loose')return;
- const pointy=['pear','marquise','heart'].includes(sh.id),angs=pointy?[0,90,180,270]:[45,135,225,315];
- const culY=cur.cul*s,baseY=culY-.7,pr=Math.max(.38,.13*s),gp=th=>{const r=Rf(th)*s;return new THREE.Vector3(Math.cos(th)*r,0,Math.sin(th)*r)};
- angs.forEach(a=>{const th=a*Math.PI/180,g=gp(th);
-  const tip=g.clone().multiplyScalar(.94).setY(cur.hc*s*.28),mid=g.clone().multiplyScalar(1.03).setY(-cur.gt*s),low=g.clone().multiplyScalar(.36).setY(baseY);
-  setting.add(rod(mid,tip,pr),rod(low,mid,pr*1.1));
-  const ball=new THREE.Mesh(new THREE.SphereGeometry(pr*1.25,14,10),metalMat);ball.position.copy(tip);setting.add(ball)});
- const basket=new THREE.Mesh(new THREE.TorusGeometry(Math.max(.9,s*.45),pr*.8,10,48),metalMat);basket.rotation.x=Math.PI/2;basket.position.y=culY*.55;setting.add(basket);
+ const head=new THREE.Group();head.rotation.y=turn;setting.add(head);
+ const pr=.4*Math.pow(st.ct,.25),culY=cur.cul*s,top=cur.hc*s,gird=-cur.gt*s,baseY=culY-.45;
+ // a point on the stone's outline, pushed out by d millimetres
+ const at=(th,f,y,d=0)=>{const r=Rf(th)*s*f+d;return new THREE.Vector3(Math.cos(th)*r,y,Math.sin(th)*r)};
+ const under=y=>Math.max(0,1-(gird-y)/(gird-culY)); // how wide the stone still is at height y
+ const yHi=gird+(culY-gird)*.36,yLo=gird+(culY-gird)*.8,rail=(y,r)=>wire(Array.from({length:40},(_,i)=>at(i*9*rad,under(y),y,r*.9)),r,true);
+ head.add(rail(yHi,pr*.72),rail(yLo,pr*.72));
+ const leg=(th,upTo)=>[at(th,under(yLo),yLo-pr*.15,pr*.55),at(th,under(yLo),yLo+pr*.4,pr*.9),at(th,under(yHi),yHi,pr*.95),...upTo];
+ for(const a of HOLD[sh.id].claws||[]){const th=a*rad,tip=at(th,.85,top*.36+pr*.3);
+  head.add(wire(leg(th,[at(th,1,gird,pr*.55),at(th,1,top*.1,pr*.42),at(th,.93,top*.27,pr*.2),tip]),pr),bead(tip,pr))}
+ for(const a of HOLD[sh.id].tips||[]){const th=a*rad,L=Math.min(1.25,s*.36),pts=[]; // arms run along both edges from the point
+  const along=(sg,dist)=>{let t=th,p=at(t,1,0),d=0;while(d<dist){t+=sg*.01;const q=at(t,1,0);d+=q.distanceTo(p);p=q}return t};
+  const a1=along(-1,L),a2=along(1,L),y1=top*.1;
+  for(const y of[y1,gird-pr*.5]){const v=[at(a1,1,y,pr*.12),at(along(-1,L*.5),1,y,pr*.18),at(th,1,y,pr*.3)],u=[at(th,1,y,pr*.3),at(along(1,L*.5),1,y,pr*.18),at(a2,1,y,pr*.12)];
+   head.add(wire(v,pr*.62),wire(u,pr*.62),bead(at(th,1,y,pr*.3),pr*.7),bead(v[0],pr*.62),bead(u[2],pr*.62))}
+  const lip=at(th,.9,top*.26+pr*.2);
+  head.add(wire(leg(th,[at(th,1,gird,pr*.35),at(th,1,top*.12,pr*.3),lip]),pr*.8),bead(lip,pr*.8))}
  if(w==='Ring'){
-  const tube=.82,Rb=FINGER_D/2+tube;bandCenterY=baseY-Rb+tube*.6;
-  const band=new THREE.Mesh(new THREE.TorusGeometry(Rb,tube,24,160),metalMat);band.scale.z=1.45;band.position.y=bandCenterY;setting.add(band);
-  setting.add(rod(new THREE.Vector3(0,baseY,0),new THREE.Vector3(0,bandCenterY+Rb-tube*.4,0),pr*1.6));
+  const tube=.76,Rb=FINGER_D/2+tube;bandCenterY=baseY-Rb+tube*.35;
+  const band=new THREE.Mesh(new THREE.TorusGeometry(Rb,tube,24,160),metalMat);band.scale.z=1.25;band.position.y=bandCenterY;setting.add(band);
+  setting.add(rod(new THREE.Vector3(0,yLo,0),new THREE.Vector3(0,bandCenterY+Rb,0),pr*1.2));
+  // shoulders: the band rises on both sides and carries the basket
+  for(const sg of[-1,1]){const th=(sg>0?0:Math.PI)+turn,edge=at(th,under(yHi),yHi,pr*.6).applyAxisAngle(new THREE.Vector3(0,1,0),turn),arc=q=>new THREE.Vector3(sg*Math.sin(q)*Rb,bandCenterY+Math.cos(q)*Rb,0);
+   setting.add(wire([arc(.66),arc(.5).add(new THREE.Vector3(0,.35,0)),edge.clone().lerp(arc(.36),.5).add(new THREE.Vector3(0,-.1,0)),edge],pr*.95))}
  }else if(w==='Pendant'){
-  let zmin=0;outline(sh.id,180).forEach(p=>zmin=Math.min(zmin,p[1]*Rf(Math.atan2(p[1],p[0]))/Math.max(Math.hypot(p[0],p[1]),1e-6)));
-  const bp=new THREE.Vector3(0,.3,zmin*s-2.2),bail=new THREE.Mesh(new THREE.TorusGeometry(1.5,.42,12,36),metalMat);bail.position.copy(bp);bail.rotation.y=Math.PI/2;setting.add(bail);
-  setting.add(rod(new THREE.Vector3(0,0,zmin*s*.95),bp.clone().add(new THREE.Vector3(0,0,1.2)),.4));
+  const zTop=-Rf(-Math.PI/2+turn)*s,bp=new THREE.Vector3(0,.3,zTop-2.3),bail=new THREE.Mesh(new THREE.TorusGeometry(1.5,.42,12,36),metalMat);bail.position.copy(bp);bail.rotation.y=Math.PI/2;setting.add(bail);
+  setting.add(rod(new THREE.Vector3(0,gird,zTop-pr*.3),bp.clone().add(new THREE.Vector3(0,0,1.3)),.4));
   [-1,1].forEach(sg=>{const curve=new THREE.CatmullRomCurve3([bp.clone().add(new THREE.Vector3(0,0,-1.4)),new THREE.Vector3(sg*6,.6,bp.z-9),new THREE.Vector3(sg*14,1.2,bp.z-24),new THREE.Vector3(sg*20,1.8,bp.z-45)]);const ch=new THREE.Mesh(new THREE.TubeGeometry(curve,120,.3,8),metalMat);ch.userData.noFit=true;setting.add(ch)});
  }else{
-  setting.add(rod(new THREE.Vector3(0,culY*.55,0),new THREE.Vector3(0,baseY-10,0),.42));
+  setting.add(rod(new THREE.Vector3(0,yLo,0),new THREE.Vector3(0,baseY-10,0),.42));
   const back=new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,.5,36),metalMat);back.position.y=baseY-6.5;setting.add(back);
  }
 }
@@ -707,8 +734,8 @@ const anchor=new THREE.Group();arScene.add(anchor);anchor.visible=false;
 const occluder=new THREE.Mesh(new THREE.CylinderGeometry(FINGER_D/2,FINGER_D/2,70,32),new THREE.MeshBasicMaterial({colorWrite:false}));
 occluder.rotation.x=Math.PI/2;occluder.renderOrder=-1;anchor.add(occluder);
 // a soft contact shadow where the band presses on the skin (wider than the band, so it shows at its edges)
-const contact=new THREE.Mesh(new THREE.TorusGeometry(FINGER_D/2+.25,1.15,16,96),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.28,depthWrite:false}));
-contact.scale.z=1.6;contact.renderOrder=0;anchor.add(contact);
+const contact=new THREE.Mesh(new THREE.TorusGeometry(FINGER_D/2+.2,.95,16,96),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.28,depthWrite:false}));
+contact.scale.z=1.4;contact.renderOrder=0;anchor.add(contact);
 // the soft shadow the stone and its claws throw on the finger
 {const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,6,32,32,31);g.addColorStop(0,'rgba(0,0,0,.38)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);
  const m=new THREE.Mesh(new THREE.PlaneGeometry(11,11),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(.3,FINGER_D/2+.1,-.5);anchor.add(m)}
