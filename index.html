@@ -49,6 +49,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .chip i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid #0002}
 .scale{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:6px}
 input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+#prcMain{margin:0;font:600 27px/1.2 "Cormorant Garamond",Georgia,serif}
+#priceBox .desc{min-height:0}
+#prcSave b{display:block;font-size:14px;margin:14px 0 8px}
+#prcSave button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-height:48px;margin-top:8px;padding:9px 13px;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;font:500 14px/1.35 Manrope,sans-serif;cursor:pointer}
+#prcSave button small{display:block;color:var(--mute);font-size:12.5px}
+#prcSave button span:last-child{color:var(--acc);font-weight:700;white-space:nowrap;text-align:right}
+.fine{margin:12px 0 0;font-size:12.5px;line-height:1.5;color:var(--mute)}
 .sum{background:var(--ink);color:var(--bg);border:0}
 .sum p{margin:0 0 12px;font:600 22px/1.25 "Cormorant Garamond",Georgia,serif}
 .sum small{display:block;opacity:.75;font-size:13px;margin-bottom:12px}
@@ -146,6 +153,13 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
         <div class="row" id="prongs"></div>
         <p class="desc" id="prDesc"></p>
       </div>
+    </div>
+    <div class="box" id="priceBox">
+      <h2>Price guide <em>natural diamond</em></h2>
+      <p id="prcMain"></p>
+      <p class="desc" id="prcDesc"></p>
+      <div id="prcSave"></div>
+      <p class="fine" id="prcFine"></p>
     </div>
     <div class="box sum">
       <p id="sumText"></p>
@@ -802,6 +816,43 @@ function summary(){
  const sh=SHAPES[st.shape],cla=CLAR[st.cla],[L,W]=stoneMM().map(v=>v.toFixed(1)),size=L===W?`${L} mm across`:`${L} × ${W} mm`,col=COLORS[st.col][0];
  return {sh,cla,size,col,line:`${st.ct.toFixed(2)} ct ${sh.name} · ${col.length<3?col+' colour':col} · ${cla[0]}`};
 }
+/* ================= price guide =================
+   Fitted to 186,498 listings (D-M colour, 0.3-4 ct, GIA/IGI/HRD) from the Kaggle set by "hrokr", CDLA-Permissive 1.0.
+   All values are natural logs x 1000. Per weight band: t = round stone at the bottom of the band, colour x clarity (IF..I1);
+   s = how fast price grows with weight; h = shape; lo/hi = the range holding 8 in 10 listings; w = widening per colour/clarity; n = listings.
+   Built by tools/prices.cs. Held-out test: typical miss 7%, 80% of listings inside the range. */
+const PRICE={e:[0.3,0.4,0.5,0.7,0.9,1,1.5,2,3],t:[[7332,7107,7020,6953,6902,6800,6681,6489,7151,7079,6975,6920,6870,6774,6630,6418,7105,7033,6957,6904,6844,6748,6587,6375,7023,6958,6904,6883,6827,6712,6518,6293,6923,6870,6829,6809,6761,6641,6396,6177,6855,6783,6765,6737,6704,6526,6378,6088,6721,6662,6623,6593,6534,6452,6299,5992,6612,6534,6509,6470,6403,6302,6108,5892,6495,6429,6384,6308,6226,6088,5956,5801,6355,6293,6250,6152,6076,5979,5845,5726],[7761,7606,7518,7495,7393,7235,7083,6898,7681,7573,7514,7448,7375,7205,7047,6833,7640,7555,7475,7416,7354,7189,7035,6778,7549,7495,7427,7380,7333,7159,6983,6707,7429,7374,7336,7311,7269,7085,6931,6632,7307,7260,7232,7200,7158,7002,6766,6550,7176,7133,7083,7049,6980,6872,6714,6473,6986,6937,6888,6848,6811,6712,6568,6357,6860,6790,6757,6706,6653,6557,6376,6193,6713,6709,6591,6548,6517,6392,6291,6053],[8236,8146,8052,8041,7987,7841,7644,7443,8163,8107,8036,8020,7966,7811,7608,7415,8111,8081,8031,8013,7962,7803,7596,7374,8071,8022,7994,7983,7958,7787,7560,7319,7999,7959,7930,7912,7874,7725,7522,7277,7898,7846,7816,7794,7729,7569,7426,7127,7708,7657,7607,7573,7500,7412,7305,6949,7509,7436,7388,7355,7322,7194,7113,6814,7300,7263,7194,7170,7123,7032,6917,6619,7113,7104,7055,7003,6957,6854,6717,6504],[8747,8594,8506,8467,8407,8275,8157,7969,8631,8528,8472,8433,8384,8253,8149,7926,8619,8492,8439,8420,8362,8225,8145,7907,8528,8419,8393,8363,8341,8191,8117,7861,8380,8338,8300,8275,8248,8162,8071,7802,8252,8219,8208,8171,8142,8103,8003,7767,8158,8123,8093,8047,8019,7946,7872,7645,8039,7949,7927,7893,7846,7777,7686,7497,7867,7840,7798,7731,7689,7618,7530,7320,7724,7709,7648,7634,7607,7517,7419,7130],[9339,9242,9155,9065,8989,8812,8645,8373,9335,9214,9097,9039,8974,8808,8641,8366,9248,9197,9068,9001,8941,8767,8565,8351,9112,9088,8987,8946,8893,8726,8535,8317,8978,8928,8916,8847,8796,8658,8487,8290,8845,8737,8720,8707,8665,8532,8403,8176,8658,8609,8574,8534,8503,8410,8313,8082,8529,8490,8456,8445,8371,8292,8162,7980,8357,8353,8288,8255,8232,8172,8046,7870,8211,8190,8182,8169,8148,8086,7969,7838],[9662,9552,9465,9369,9289,9099,8969,8726,9533,9455,9401,9338,9250,9073,8920,8684,9449,9424,9362,9310,9220,9045,8894,8647,9352,9285,9263,9237,9166,9020,8844,8592,9162,9158,9101,9087,9058,8964,8793,8538,9022,9016,8983,8953,8904,8838,8720,8496,8893,8837,8822,8811,8751,8682,8585,8420,8675,8657,8629,8591,8555,8487,8417,8293,8544,8486,8482,8457,8434,8344,8244,8161,8404,8370,8350,8313,8288,8228,8128,8089],[10364,10302,10184,10101,9980,9807,9621,9381,10353,10284,10140,10048,9927,9779,9591,9323,10218,10119,10064,9965,9873,9736,9560,9313,10074,9974,9923,9882,9801,9691,9509,9281,9819,9804,9785,9749,9696,9621,9447,9201,9690,9671,9623,9587,9546,9472,9368,9151,9484,9472,9418,9388,9357,9298,9234,9033,9288,9260,9252,9233,9229,9150,9041,8922,9104,9100,9093,9068,9027,8978,8920,8824,8927,8923,8919,8904,8887,8841,8734,8626],[11002,10929,10809,10684,10548,10412,10216,9908,10897,10846,10753,10632,10515,10351,10131,9841,10795,10702,10671,10561,10469,10315,10121,9837,10714,10581,10534,10476,10393,10252,10052,9781,10453,10351,10347,10339,10262,10164,9984,9732,10244,10210,10206,10156,10133,10020,9919,9652,10062,10042,9988,9968,9886,9839,9789,9604,9849,9793,9769,9727,9706,9631,9585,9421,9612,9548,9544,9540,9487,9444,9368,9272,9408,9368,9364,9345,9318,9297,9228,9120],[11856,11713,11623,11491,11269,11129,10902,10523,11776,11677,11506,11359,11224,11083,10874,10507,11633,11529,11422,11238,11138,11005,10806,10478,11466,11310,11222,11134,11068,10940,10717,10429,11152,11130,11048,11031,10955,10836,10659,10322,10990,10968,10899,10857,10788,10713,10550,10267,10803,10711,10677,10656,10603,10517,10431,10123,10539,10473,10429,10425,10373,10324,10223,9987,10256,10239,10218,10214,10170,10086,10000,9793,10042,10038,10019,10002,9991,9949,9889,9651]],s:[1344,1766,1220,1397,1953,1338,1560,1462,1416],h:[[0,-288,-256,-308,-92,-190,-166,-264,-167,-224],[0,-246,-208,-317,-202,-155,-231,-307,-172,-213],[0,-284,-309,-350,-271,-269,-294,-380,-273,-274],[0,-204,-177,-241,-122,-109,-189,-231,-116,-106],[0,-319,-332,-378,-289,-239,-348,-385,-238,-216],[0,-339,-360,-371,-352,-287,-362,-394,-273,-255],[0,-301,-295,-335,-279,-197,-266,-300,-180,-182],[0,-305,-355,-371,-281,-243,-287,-332,-221,-198],[0,-270,-324,-334,-253,-222,-255,-292,-193,-215]],w:[1168,1274,1132,1013,955,943,916,1169,1082,1097,937,850,800,835,993,1148,1060,1114,901,812,726,818,948,1145,892,962,890,814,771,808,1013,1352,908,974,978,948,922,970,1107,1432,889,972,989,981,1022,961,1134,1427,995,1063,1130,1010,1034,1032,1135,1518,1008,1125,1101,1015,1032,1072,1283,1555,984,1102,1060,1099,1070,1147,1183,1319,1242,1344,1235,1218,1257,1187,1378,1670],lo:[147,151,152,146,158,171,172,197,212],hi:[112,131,126,138,134,135,119,126,147],n:[[55340,3,705,6,582,1568,246,1376,1475,601],[14529,13,390,9,528,551,139,769,504,341],[29024,45,1158,66,861,1323,631,1720,1480,668],[10531,66,875,112,392,737,346,1536,1220,280],[2692,25,431,140,275,385,266,560,614,100],[15887,111,1653,694,850,1573,1091,1832,2508,353],[4974,51,877,291,357,791,715,1083,1769,114],[3866,78,529,192,238,635,416,864,1074,100],[1213,36,131,95,59,232,188,339,375,30]]};
+function priceOf(shape,col,cla,ct){
+ if(col>9)return null; // fancy colours are not in the model
+ const k=Math.max(0,cla-1),band=c=>{let i=0;while(i<PRICE.e.length-1&&c>=PRICE.e[i+1]-1e-9)i++;return i};
+ const at=c=>{const i=band(c);return PRICE.t[i][col*8+k]+PRICE.s[i]*Math.log(c/PRICE.e[i])+PRICE.h[i][shape]};
+ let v=at(ct);for(let q=6;q*.05<ct;q++)v=Math.max(v,at(q*.05)); // a heavier stone never shows as cheaper
+ const i=band(ct),w=PRICE.w[col*8+k]/1000;
+ return{mid:Math.exp(v/1000),lo:Math.exp((v-PRICE.lo[i]*w)/1000),hi:Math.exp((v+PRICE.hi[i]*w)/1000),n:PRICE.n[i][shape]};
+}
+const money=v=>{const s=v<1000?10:v<5000?50:v<20000?100:v<50000?500:1000;return'$'+(Math.round(v/s)*s).toLocaleString('en-US')};
+const priceText=()=>{const p=priceOf(st.shape,st.col,st.cla,st.ct);return p?money(p.lo)+' – '+money(p.hi):''};
+function showPrice(){
+ const p=priceOf(st.shape,st.col,st.cla,st.ct),box=$('prcSave');box.textContent='';$('prcFine').hidden=!p;
+ if(!p){$('prcMain').textContent='No estimate for fancy colours';$('prcDesc').textContent='Fancy colours are priced one stone at a time, by how strong and rare the colour is. Ask a jeweller for a quote.';return}
+ $('prcMain').textContent=money(p.lo)+' – '+money(p.hi);
+ const d=['About 8 in 10 similar stones were listed in this range.'];
+ if(WEAR[st.wear]==='Earrings')d.push(`This is for one stone. A pair needs two: about ${money(p.lo*2)} – ${money(p.hi*2)}.`);
+ if(st.cla===0)d.push('The listings had no FL stones, so this is the IF price. Expect FL to cost more.');
+ if(p.n<60)d.push(`Only ${p.n} listings of this shape near this weight, so treat it as rough.`);
+ else if(st.col===0&&st.cla<2&&st.ct>=1)d.push('Prices vary a lot at this top grade, so treat it as rough.');
+ $('prcDesc').textContent=d.join(' ');
+ const opts=[],step=(title,note,ch)=>{const q=priceOf(st.shape,ch.col??st.col,ch.cla??st.cla,ch.ct??st.ct),s=p.mid-q.mid;if(s/p.mid>=.02)opts.push({title,note,ch,s,pc:Math.round(s/p.mid*100)})};
+ const cut=[.4,.5,.7,.9,1,1.5,2,3].filter(b=>b<=st.ct+1e-9&&st.ct-b<.101).pop();
+ if(cut){const c=+(cut-.05).toFixed(2),mm=SHAPES[st.shape].mm[0]*(Math.cbrt(st.ct)-Math.cbrt(c));step(`${c.toFixed(2)} ct instead of ${st.ct.toFixed(2)}`,`Only ${mm.toFixed(1)} mm smaller${cut>=1.5?', but rarely for sale':'; harder to find'}`,{ct:c})}
+ if(st.col<9)step(`Colour ${COLORS[st.col+1][0]} instead of ${COLORS[st.col][0]}`,st.col<6?'Hard to tell apart once it is set':'A little warmer',{col:st.col+1});
+ if(st.cla>0&&st.cla<8)step(`${CLAR[st.cla+1][0]} instead of ${CLAR[st.cla][0]}`,st.cla<5?'Usually looks the same without a loupe':st.cla===5?'Often still clean to the eye; check the stone':'Inclusions may show; look closely first',{cla:st.cla+1});
+ if(!opts.length)return;
+ const h=document.createElement('b');h.textContent='Ways to spend less (tap to try)';box.append(h);
+ for(const o of opts.sort((a,b)=>b.s-a.s)){const b=document.createElement('button'),l=document.createElement('span'),n=document.createElement('small'),r=document.createElement('span');b.type='button';l.textContent=o.title;n.textContent=o.note;l.append(n);const pc=document.createElement("small");pc.textContent=o.pc+"% less";r.textContent="save ~"+money(o.s);r.append(pc);b.append(l,r);b.onclick=()=>{Object.assign(st,o.ch);update(Object.keys(o.ch)[0])};box.append(b)}
+}
+$('prcFine').textContent='For the diamond only, not the ring, small diamonds or tax. In US dollars, from a public set of about 186,000 listings published in March 2023. Prices have changed since, so use this to compare choices, not as a quote.';
+
 function update(k){
  const {sh,cla,size,col,line}=summary();
  if(k==='cla')st.incs=TYPICAL[st.cla].slice();
@@ -824,12 +875,13 @@ function update(k){
  $('sumText').textContent=line;
  $('sumSize').textContent=`${size}${cla[1]&&incNames.length?' · '+incNames.join(', ').toLowerCase()+' inclusions':''}${w==='Loose'?' · loose stone':' · set as '+w.toLowerCase()+' in '+METALS[st.metal][0].toLowerCase()+' · '+SETTINGS[st.set][0].toLowerCase()+' setting'+(bare?'':', '+PRONGS[st.pr][0].toLowerCase()+' prongs')}`;
  $('arSpec').textContent=line;
+ showPrice();
  if(k==='col')applyColor();
  else if(k==='ct'||k==='wear'||k==='metal'||k==='set'||k==='pr')rebuildSetting();
  else rebuildGem();
  save();
 }
-$('copy').onclick=async()=>{const t=$('sumText').textContent+' — '+$('sumSize').textContent;try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied ✓'}catch(e){$('copy').textContent='Copy failed — select the text above'}setTimeout(()=>$('copy').textContent='Copy my diamond',1800)};
+$('copy').onclick=async()=>{const t=$('sumText').textContent+' — '+$('sumSize').textContent+(priceText()?' · price guide for the diamond alone '+priceText()+' (from older listings, not a quote)':'');try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied ✓'}catch(e){$('copy').textContent='Copy failed — select the text above'}setTimeout(()=>$('copy').textContent='Copy my diamond',1800)};
 
 /* ================= try-on with the camera =================
    Hand tracking (Google MediaPipe) runs on the phone itself; the camera picture never leaves the device. */
@@ -952,7 +1004,7 @@ $('arCopy').onclick=async()=>{const u=location.href.split('#')[0];try{await navi
 // coming back from another app: phones often end the camera while you are away
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&arOn&&!camBusy&&stream&&stream.getVideoTracks()[0].readyState==='ended')switchTo(facing)});
 $('arPrev').onclick=()=>step(-1);$('arNext').onclick=()=>step(1);
-$('arShot').onclick=()=>{wantShot=true};
+$('arShot').onclick=()=>{wantShot=performance.now()};
 
 /* One camera frame at a time: freeze the frame, find the hand in it, place the ring, and show both together.
    Showing the very frame that was measured is what stops the ring sliding behind a moving hand. */
@@ -1150,11 +1202,18 @@ function seat(p,src,K,mirror){
  sm.mates.forEach((o,i)=>{const min=(1+o.r)/2*.985,k=Math.max(1,min/Math.max(Math.hypot(o.v.x,o.v.y,o.z),.01))*w,b=mates.children[i],d=o.v.clone().rotateAround(o0,spin),t=o.a+spin;
   b.position.set(sx(pos.x+d.x*k),-sy(pos.y+d.y*k),o.z*k*s);b.scale.set(mm*o.r,mm,mm*o.r);b.rotation.z=Math.atan2(-Math.sin(t),Math.cos(t)*m)-Math.PI/2});
  anchor.visible=mates.visible=seen>3; // wait for a steady reading
-}function takePhoto(){
+}
+/* The photo: the camera frame with the ring on top. The browser clears the 3D layer after each frame it shows, so the
+   ring must be drawn again right here, in its best quality, or the photo would only have the hand. */
+function photo(){
+ setDetail(maxQ,4);renderer.render(arScene,arCam);
  const W=cv.width,H=cv.height,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
  const vw=frame.width,vh=frame.height,s=Math.max(W/vw,H/vh);
  x.save();if(vid.dataset.mirror){x.translate(W,0);x.scale(-1,1)}x.drawImage(frame,(W-vw*s)/2,(H-vh*s)/2,vw*s,vh*s);x.restore();
- x.drawImage(cv,0,0);
+ x.drawImage(cv,0,0);return c;
+}
+function takePhoto(){
+ const c=photo();
  $('flash').style.opacity=.8;setTimeout(()=>$('flash').style.opacity=0,120);
  c.toBlob(async b=>{const file=new File([b],'my-diamond.jpg',{type:'image/jpeg'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'My diamond',text:summary().line})}catch(e){}}
@@ -1193,7 +1252,11 @@ function loop(now){
  requestAnimationFrame(loop);
  if(arOn){
   if(trackHand(now)){setDetail(quality,1);timed(()=>renderer.render(arScene,arCam))} // ring and frame change together
-  if(wantShot){wantShot=false;if(stream)takePhoto()}
+  if(wantShot){ // only take the photo once the ring is on the hand
+   if(!stream)wantShot=false;
+   else if(anchor.visible){wantShot=false;takePhoto()}
+   else if(now-wantShot>2000){wantShot=false;hintHold=now+3000;hint.hidden=false;hint.textContent='No photo taken: the ring is not on your hand yet. Hold your hand still, then try again.'}
+  }
   dirty=true;return;
  }
  if(target){rotX+=(target[0]-rotX)*.16;rotY+=(target[1]-rotY)*.16}
@@ -1218,7 +1281,7 @@ function draw(){
 }
 update('shape');$('loading').remove();requestAnimationFrame(loop);
 // for debugging in the browser console; testHand() shows the try-on with a sample hand (no camera needed)
-window.DTOOL={diamondUniforms,renderer,occluder,get quality(){return quality},get cost(){return cost},snap(x,y=0,s=1){rotX=x;rotY=y;target=null;setDetail(1,s);draw();dirty=true;return cv.toDataURL()},
+window.DTOOL={photo,priceOf,diamondUniforms,renderer,occluder,get quality(){return quality},get cost(){return cost},snap(x,y=0,s=1){rotX=x;rotY=y;target=null;setDetail(1,s);draw();dirty=true;return cv.toDataURL()},
  F,lock,applyHand,get sm(){return sm},get marker(){return landmarker},draw3(){renderer.render(arScene,arCam)},
  async testFrame(src,now,mirror=false){if(!arOn){arOn=true;ar.classList.add('open');ar.insertBefore(cv,ar.querySelector('.bar'));if(st.wear!==1){st.wear=1;update('wear')}anchor.add(pivot);placeForAR();resize();await loadLandmarker()}
   frame.classList.toggle('mirror',mirror);frame.width=src.width;frame.height=src.height;fctx.drawImage(src,0,0);seeHand(frame,now,mirror);renderer.render(arScene,arCam);
