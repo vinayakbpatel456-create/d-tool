@@ -83,6 +83,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 .flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:60;transition:opacity .25s}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.stage{position:relative;top:0;height:62svh;min-height:420px}}
 @media(max-width:600px){.stage{height:58svh;min-height:400px;border-radius:16px}.arrow{width:46px;height:46px}.shapebar{bottom:84px}.shapebar b{font-size:24px}.louping .shapebar b{display:none}.tag{padding:3px 8px;font-size:12px}.tag span{font-size:11px}.tools span{display:none}.tryon{left:50%;right:auto;transform:translateX(-50%)}}
+/* when the diamond area is narrow, lift the shape name clear of the try-on button */
+.stage{container-type:inline-size}
+@container (max-width:760px){.shapebar{bottom:84px}}
 </style>
 <script type="importmap">
 {"imports":{
