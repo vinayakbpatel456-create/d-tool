@@ -2,7 +2,7 @@
 
 **▶ Try it live: https://vinayakbpatel456-create.github.io/d-tool/**
 
-**Tool 1 of 20.** I'm building 20 tools that help everyday people understand what they're buying, avoid being misled, and solve real problems in their lives.
+**Tool 1 of 20 · Version 1.0.** I'm building 20 tools that help everyday people understand what they're buying, avoid being misled, and solve real problems in their lives.
 
 D-Tool lets anyone see a realistic diamond before buying one for a ring, earrings or a necklace, and **try the ring on their own hand with their phone camera**. Change the shape, carat, colour and clarity and the stone changes in front of you, so the jeweller's grading terms finally make sense.
 
@@ -53,5 +53,4 @@ Then open http://localhost:5520.
 - Natural and lab-grown diamonds look identical, to the eye and in this tool. Only a lab report (IGI, GIA) tells them apart, so always ask for the report and check that its number matches the laser inscription on the stone's girdle.
 - Try-on needs a phone or laptop camera and an https page (the live link is). The ring size shown is a guide, not a fitting.
 - Every facet is one exact flat plane. Round, cushion, heart, pear, oval and marquise use brilliant plans; princess and radiant have chevron pavilions; emerald and asscher are step cuts. Real stones vary from cutter to cutter.
-- No prices yet: they will come only from a real, licensed data source.
-- Prices are deliberately not shown. Any price guide will use real market data, not made-up numbers.
+- The price guide uses real listings, never made-up numbers. The dataset does not say whether its stones are natural; their price level matches natural stones, not lab-grown ones.

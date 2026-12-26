@@ -28,12 +28,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .shapebar{position:absolute;left:0;right:0;bottom:18px;text-align:center;z-index:2;pointer-events:none}
 .shapebar b{font:600 30px/1.1 "Cormorant Garamond",Georgia,serif;display:block}
 .dots{display:flex;gap:7px;justify-content:center;margin-top:8px;pointer-events:auto}
-.dots button{width:9px;height:9px;padding:0;border-radius:50%;border:0;background:#ffffff40;cursor:pointer}
+.dots button::after{content:'';position:absolute;inset:-14px -3.5px}
+.dots button{position:relative;width:9px;height:9px;padding:0;border-radius:50%;border:0;background:#ffffff40;cursor:pointer}
 .dots button.on{background:#fff;width:22px;border-radius:5px}
 .tools{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:8px;z-index:2;flex-wrap:wrap}
 .tools span{font-size:13px;color:#c6cad4;align-self:center}
 .tools .grp{display:flex;gap:6px}
 .pill{border:1px solid #ffffff33;background:#ffffff12;color:#fff;border-radius:999px;padding:8px 14px;font:500 13px Manrope,sans-serif;cursor:pointer;min-height:36px}
+@media(pointer:coarse){.pill{min-height:44px}}
 .pill.on{background:#fff;color:#111}
 .tryon{position:absolute;right:16px;bottom:16px;z-index:3;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:12px 18px;background:#fff;color:#111;font:700 15px Manrope,sans-serif;cursor:pointer;box-shadow:0 6px 24px #0006;min-height:48px;white-space:nowrap}
 .tryon svg{width:20px;height:20px}
@@ -65,7 +67,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 .lead{position:absolute;left:0;top:0;height:1.5px;background:#ffcf5c;transform-origin:0 50%;box-shadow:0 0 3px #000}.lead:after{content:"";position:absolute;right:-5px;top:-3.5px;width:8px;height:8px;border:1.5px solid #ffcf5c;border-radius:50%;box-sizing:border-box}
 .look{margin-top:12px;border:1px solid var(--acc);background:var(--accbg);color:var(--acc);border-radius:10px;padding:10px 14px;font:700 14px Manrope,sans-serif;cursor:pointer;min-height:44px}
 .note{font-size:13px;color:var(--mute);margin:0}
-.loading{position:absolute;inset:0;display:grid;place-items:center;z-index:1;color:#c6cad4;font-size:14px;pointer-events:none}
+.loading{position:absolute;inset:0;padding:0 84px;text-align:center;display:grid;place-items:center;z-index:1;color:#c6cad4;font-size:14px;pointer-events:none}
 
 /* ---- try-on (camera) ---- */
 #ar{position:fixed;inset:0;z-index:50;background:#000;display:none;touch-action:none}
@@ -189,6 +191,11 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 </div>
 <div class="flash" id="flash"></div>
 
+<script>
+// if the 3D view cannot start (no 3D support, or a library did not load), say so instead of loading for ever
+(()=>{const say=()=>{const l=document.getElementById('loading');if(l&&!window.DTOOL)l.textContent=navigator.onLine===false?'You seem to be offline. Connect to the internet, then reload the page.':'The 3D diamond could not start here. Reload the page, or try an up-to-date Chrome, Edge or Safari on another device.'};
+addEventListener('error',say,true);addEventListener('unhandledrejection',say);setTimeout(say,25000)})();
+</script>
 <script type="module">
 import * as THREE from 'three';
 
@@ -797,7 +804,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{target=b.data
 function chips(el,items,key,label,offset=0){el.innerHTML=items.map((it,i)=>`<button class="chip" data-i="${i+offset}">${label(it,i)}</button>`).join('');
  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;st[key]=+b.dataset.i;update(key)}}
 chips($('colors'),COLORS.slice(0,10),'col',c=>`<i style="background:${c[1]}"></i>${c[0]}`);
-chips($('fancy'),COLORS.slice(10),'col',c=>`<i style="background:${c[1]}"></i>${c[0].replace('Fancy ','')}`,10);
+chips($('fancy'),COLORS.slice(10),'col',c=>`<i style="background:${c[1]}"></i>${c[0].replace(/^Fancy (.)/,(_,a)=>a.toUpperCase())}`,10);
 chips($('clarity'),CLAR,'cla',c=>c[0]);
 $('incs').innerHTML=INCS.map((c,i)=>`<button class="chip" data-i="${i}">${c[0]}</button>`).join('');
 $('incs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,s=new Set(st.incs||[]);s.has(i)?s.delete(i):s.add(i);st.incs=[...s];update('incs')};
@@ -876,6 +883,7 @@ function update(k){
  $('sumSize').textContent=`${size}${cla[1]&&incNames.length?' · '+incNames.join(', ').toLowerCase()+' inclusions':''}${w==='Loose'?' · loose stone':' · set as '+w.toLowerCase()+' in '+METALS[st.metal][0].toLowerCase()+' · '+SETTINGS[st.set][0].toLowerCase()+' setting'+(bare?'':', '+PRONGS[st.pr][0].toLowerCase()+' prongs')}`;
  $('arSpec').textContent=line;
  showPrice();
+ document.querySelectorAll('aside .chip,#dots button').forEach(b=>b.setAttribute('aria-pressed',b.classList.contains('on')));
  if(k==='col')applyColor();
  else if(k==='ct'||k==='wear'||k==='metal'||k==='set'||k==='pr')rebuildSetting();
  else rebuildGem();
